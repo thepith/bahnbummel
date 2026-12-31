@@ -1,4 +1,4 @@
-import { abfrage, orte, kandidaten, hilfspunkte, plane, reichweite, gpx, mapy, titel, abstand } from './kern.js?v=202612311424';
+import { abfrage, orte, kandidaten, hilfspunkte, plane, reichweite, gpx, mapy, titel, abstand } from './kern.js?v=202612311425';
 
 const $ = (id) => document.getElementById(id);
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
@@ -56,19 +56,31 @@ $('hier').onclick = () => {
   }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
 };
 
+// Nominatim, bei Fehler Photon (beide mit OpenStreetMap-Daten)
+async function sucheOrt(q) {
+  const hol = async (url) => {
+    const r = await fetch(url, { signal: AbortSignal.timeout(10000) });
+    if (!r.ok) throw new Error(r.status);
+    return r.json();
+  };
+  try {
+    const d = await hol(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=de&q=${encodeURIComponent(q)}`);
+    return d.map((t) => ({ lat: +t.lat, lon: +t.lon, name: t.display_name }));
+  } catch (e) {
+    console.warn('Nominatim:', e);
+    const d = await hol(`https://photon.komoot.io/api/?lang=de&limit=6&q=${encodeURIComponent(q)}`);
+    return d.features.map(({ geometry: g, properties: p }) => ({ lat: g.coordinates[1], lon: g.coordinates[0],
+      name: [...new Set([p.name, [p.street, p.housenumber].filter(Boolean).join(' '), p.city, p.state].filter(Boolean))].join(', ') }));
+  }
+}
 $('suche').onsubmit = async (e) => {
   e.preventDefault();
   const q = $('q').value.trim();
   if (!q) return;
   $('q').blur(); fehler();
   try {
-    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=de&q=${encodeURIComponent(q)}`, { signal: AbortSignal.timeout(15000) });
-    if (!r.ok) throw new Error(r.status);
     const liste = [];
-    for (const t of await r.json()) {
-      const p = { lat: +t.lat, lon: +t.lon, name: t.display_name };
-      if (!liste.some((x) => abstand(x, p) < 300)) liste.push(p);
-    }
+    for (const p of await sucheOrt(q)) if (!liste.some((x) => abstand(x, p) < 300)) liste.push(p);
     if (!liste.length) return fehler(`„${q}“ wurde nicht gefunden. Versuch es mit Straße und Stadt.`);
     const kurz = (n) => n.split(', ').slice(0, 4).join(', ');
     if (liste.length === 1) return setzeStart(liste[0], kurz(liste[0].name));
@@ -204,3 +216,7 @@ $('gpx').onclick = async () => {
   a.href = URL.createObjectURL(datei); a.download = datei.name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 };
+
+// Fester Start als Lesezeichen: …/bahnbummel/#48.3984,9.9916
+const fest = /^#(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(location.hash);
+if (fest && Math.abs(fest[1]) <= 85 && Math.abs(fest[2]) <= 180) setzeStart({ lat: +fest[1], lon: +fest[2] }, 'aus dem Lesezeichen');

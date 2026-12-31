@@ -9,6 +9,8 @@ Plant kurze Rundspaziergänge zu Bahn-Orten in der Nähe: Startpunkt wählen, L�
 1. **Start:** „Mein Standort“, Ortssuche oder Tipp auf die Karte.
 2. **Länge:** 2, 3, 5 oder 8 km. Die Planung startet sofort.
 
+Fester Start als Lesezeichen: Koordinaten anhängen, z. B. `#48.3984,9.9916`.
+
 Danach: Halte durchblättern, Runde in **Mapy** öffnen, als **GPX** teilen oder mit **Andere Runde** neue Orte bekommen.
 
 Das GPX enthält genau die gezeigte Strecke. Mapy bekommt nur die Zwischenpunkte und rechnet die Wege selbst, deshalb kann die Länge dort leicht abweichen.
@@ -19,7 +21,7 @@ Alles aus OpenStreetMap: ausgestellte Loks, Museen, Drehscheiben, Lokschuppen, W
 
 ## Dienste
 
-Orte: Overpass API (overpass-api.de, Ersatz overpass.private.coffee). Wege: OSRM von FOSSGIS. Ortssuche: Nominatim. Der Startpunkt geht an diese Dienste; auf dem Gerät bleibt nur der letzte Kartenausschnitt gespeichert. Daten und Karte: © OpenStreetMap-Mitwirkende (ODbL). Kartenbibliothek: Leaflet (BSD-2).
+Orte: Overpass API (overpass-api.de, Ersatz overpass.private.coffee). Wege: OSRM von FOSSGIS. Ortssuche: Nominatim, Ersatz Photon. Der Startpunkt geht an diese Dienste; auf dem Gerät bleibt nur der letzte Kartenausschnitt gespeichert. Daten und Karte: © OpenStreetMap-Mitwirkende (ODbL). Kartenbibliothek: Leaflet (BSD-2).
 
 ## Tests
 
