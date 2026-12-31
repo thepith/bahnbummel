@@ -51,3 +51,15 @@ test('jede Art hat eine Erklärung, Eckdaten sind lesbar', () => {
     [['Seit', '18.3.2007'], ['Betreiber', 'A, B'], ['Zugang', 'nicht öffentlich']]);
   assert.deepEqual(K.eckdaten({}), []);
 });
+
+test('historic=railway bekommt eine genaue Art oder fällt weg', () => {
+  const e = (t) => K.erkenne({ historic: 'railway', ...t });
+  assert.equal(e({}), null);
+  assert.equal(e({ railway: 'razed' }), null);
+  assert.equal(e({ railway: 'rail', 'railway:preserved': 'yes' }), 'museumsbahn');
+  assert.equal(e({ railway: 'rail' }), 'altgleis');
+  assert.equal(e({ railway: 'abandoned' }), 'strecke');
+  assert.equal(e({ building: 'yes' }), 'altbau');
+  assert.equal(e({ description: 'Alte Achse' }), 'sonst');
+  assert.equal(K.erkenne({ railway: 'station', 'railway:preserved': 'yes' }), 'bahnhof');
+});

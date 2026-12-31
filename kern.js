@@ -24,6 +24,7 @@ nwr["disused:railway"~"^(${ALT})$"];
 nwr["abandoned:railway"~"^(${ALT})$"];
 nwr["railway:historic"~"^(${ALT})"];
 nwr[historic~"^(railway|railway_station|locomotive|railway_car|railway_carriage|tram|train)$"];
+way["railway:preserved"=yes];
 nwr[building=train_station];
 nwr[tourism][name~"${wort}",i];
 nwr[historic][name~"${wort}",i];
@@ -43,6 +44,8 @@ export const ARTEN = {
   bahnhof: ['Bahnhof', 5], trasse: ['Weg auf alter Bahntrasse', 6], schiebebuehne: ['Schiebebühne', 6],
   bekohlung: ['Bekohlungsanlage', 7], haltepunkt: ['Haltepunkt', 3], werk: ['Bahnwerkstatt', 3],
   estw: ['Elektronisches Stellwerk', 2], ubahn: ['U-Bahn- oder Stadtbahn-Station', 1], strecke: ['Stillgelegte Strecke', 2],
+  museumsbahn: ['Museumsbahn', 7], altgleis: ['Historisches Gleis', 4], signal: ['Historisches Signal', 6], prellbock: ['Historischer Prellbock', 5],
+  tunnel: ['Historischer Bahntunnel', 6], altbau: ['Historisches Bahngebäude', 6],
   info: ['Infotafel oder Infostelle', 4], sonst: ['Bahn-Ort', 5],
 };
 
@@ -70,7 +73,13 @@ export const ERKLAERT = {
   ubahn: 'Eine Station der U-Bahn oder Stadtbahn.',
   strecke: 'Ein Streckengleis, das nicht mehr befahren wird. Je nach Stelle sieht man Schienen, Schotter oder nur noch den Verlauf.',
   info: 'Hier gibt es Informationen zu einem Bahnthema.',
-  sonst: 'Ein Ort mit Bezug zur Bahn.',
+  museumsbahn: 'Auf diesem Gleis fahren historische Züge, meist nur an bestimmten Tagen. Den Fahrplan hat der Betreiber.',
+  altgleis: 'Ein Gleis, das als historisch eingetragen ist.',
+  signal: 'Ein altes Eisenbahnsignal, das erhalten geblieben ist.',
+  prellbock: 'Ein alter Prellbock. Er schließt ein Gleis ab und verhindert, dass Fahrzeuge darüber hinausrollen.',
+  tunnel: 'Ein historischer Bahntunnel. Zu sehen ist meist nur das Portal.',
+  altbau: 'Ein altes Gebäude, das zur Bahn gehörte.',
+  sonst: 'Dieser Ort hat mit der Bahn zu tun. Was genau dort steht, ist in OpenStreetMap nicht näher angegeben.',
 };
 
 const sauber = (t) => String(t || '').split(';').map((x) => x.trim()).filter(Boolean).join(', ');
@@ -123,8 +132,20 @@ export function erkenne(t) {
   const fremd = /(auto|kegel|bowling|seil|renn|kart|eis|lauf|rodel|minigolf|schwebe|luft|flug)bahn(?!hof)|gleisdreieck/i.test(name.replace(/eisenbahn/ig, 'Zug'));
   if (/^(rail|narrow_gauge|disused|abandoned|preserved)$/.test(r) && t.bridge && t['bridge:name']) return 'bruecke';
   if (t.man_made === 'bridge') return fremd ? null : 'bruecke';
-  if (/^(abandoned|disused)$/.test(r)) return t.highway ? 'trasse' : t.usage ? 'strecke' : null;
-  if (t.historic === 'railway') return 'sonst';
+  if (/^(abandoned|disused)$/.test(r)) return t.highway ? 'trasse' : t.usage || t.historic === 'railway' ? 'strecke' : null;
+  if (/^(razed|dismantled)$/.test(r)) return null; // nichts mehr zu sehen
+  if (t['railway:preserved'] === 'yes' || (/^(rail|narrow_gauge)$/.test(r) && t.usage === 'tourism')) return 'museumsbahn';
+  if (t.historic === 'railway') {
+    if (/^(rail|narrow_gauge|preserved|light_rail|tram)$/.test(r)) return 'altgleis';
+    if (r === 'signal') return 'signal';
+    if (r === 'buffer_stop') return 'prellbock';
+    if (t.bridge) return 'bruecke';
+    if (t.tunnel) return 'tunnel';
+    if (t.building) return 'altbau';
+    if (/^(rail|narrow_gauge)$/.test(frueher)) return 'strecke';
+    // Ohne jede Angabe, was es ist, lohnt der Umweg nicht
+    return name || t.description || t.inscription || t.wikipedia || t.wikidata || t.wikimedia_commons ? 'sonst' : null;
+  }
   if (fremd || /^(hotel|guest_house|apartment|hostel|chalet|motel|camp_site|caravan_site|picnic_site)$/.test(t.tourism || '')) return null;
   if (t.tourism === 'museum') return 'museum';
   if (t.tourism === 'information') return 'info';
@@ -139,8 +160,8 @@ export function orte(elemente) {
     const t = e.tags || {}, art = erkenne(t), p = e.center || e;
     if (!art || p.lat == null) continue;
     const [bez, basis] = ARTEN[art];
-    const name = (art === 'bruecke' && t['bridge:name']) || (art === 'strecke' || art === 'trasse' ? '' : t.name) || '';
-    const bekannt = t.wikipedia || t.wikidata || t.heritage || t.historic;
+    const name = (art === 'bruecke' && t['bridge:name']) || (/^(strecke|trasse|altgleis)$/.test(art) ? '' : t.name) || '';
+    const bekannt = t.wikipedia || t.wikidata || t.heritage || (t.historic && t.historic !== 'railway');
     const jahr = /^\d{4}/.exec(t.start_date || '');
     roh.push({ lat: +p.lat, lon: +p.lon, art, bez, name, punkte: basis + (bekannt ? 2 : 0),
       wiki: t.wikipedia || '', wikidata: /^Q\d+$/.test(t.wikidata || '') ? t.wikidata : '', tags: t, jahr: jahr ? jahr[0] : '', id: `${e.type}/${e.id}` });
@@ -151,7 +172,7 @@ export function orte(elemente) {
     const doppelt = aus.find((x) => {
       const d = abstand(x, o);
       if (o.name && o.name === x.name && d < 300) return true;
-      if (o.art === 'strecke' || o.art === 'trasse') return d < (o.art === x.art ? 700 : 150);
+      if (/^(strecke|trasse|altgleis|museumsbahn)$/.test(o.art)) return d < (o.art === x.art ? 700 : 150);
       return o.art === x.art && d < 60 || /bahnhof|haltepunkt/.test(o.art) && /bahnhof/.test(x.art) && d < 150;
     });
     if (doppelt) { doppelt.wiki ||= o.wiki; doppelt.wikidata ||= o.wikidata; doppelt.tags = { ...o.tags, ...doppelt.tags }; doppelt.jahr ||= o.jahr; } else aus.push(o);

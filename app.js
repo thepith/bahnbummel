@@ -1,4 +1,4 @@
-import { abfrage, orte, kandidaten, hilfspunkte, plane, reichweite, gpx, mapy, titel, abstand, eckdaten, eigentext, ERKLAERT } from './kern.js?v=202612311436';
+import { abfrage, orte, kandidaten, hilfspunkte, plane, reichweite, gpx, mapy, titel, abstand, eckdaten, eigentext, ERKLAERT } from './kern.js?v=202612311441';
 
 const $ = (id) => document.getElementById(id);
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://ovp.dresel.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
@@ -271,7 +271,7 @@ const verweis = (text, url) => { const a = document.createElement('a'); a.href =
 async function zeigeDetail(o) {
   const mal = (d) => {
     const eigen = eigentext(o);
-    $('dtext').textContent = [d?.text || ERKLAERT[o.art], eigen].filter(Boolean).join(' ');
+    $('dtext').textContent = [d?.text || (o.art === 'sonst' && eigen ? '' : ERKLAERT[o.art]), eigen].filter(Boolean).join(' ');
     $('ddaten').replaceChildren(...[['Art', o.bez], ...eckdaten(o)].flatMap(([k, w]) => {
       const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = w; return [a, b];
     }));
