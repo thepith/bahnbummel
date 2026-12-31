@@ -26,7 +26,7 @@ test('fasst Doppelte zusammen', () => {
   assert.equal(o.filter((x) => x.art === 'strecke').length, 1);
 });
 test('Runden passen zur Wunschlänge', () => {
-  for (const l of [2000, 3000, 5000, 8000]) for (let saat = 1; saat < 6; saat++) {
+  for (const l of [2000, 3000, 3500, 5000, 8000, 15000]) for (let saat = 1; saat < 6; saat++) {
     const p = [start, ...K.kandidaten(K.orte(ulm), start, l), ...K.hilfspunkte(start, l)], m = matrix(p);
     const t = K.plane(p, m, l, { saat }), n = K.rundenlaenge(m, t);
     assert.ok(n > l * 0.85 && n <= l * 1.1 + 1, `${l}: ${n}`);
@@ -43,4 +43,11 @@ test('GPX und Mapy', () => {
   const g = K.gpx('A & B', [[9.98, 48.39]], [{ lat: 1, lon: 2, name: '<x>', bez: 'Lok' }]);
   assert.match(g, /A &amp; B/); assert.match(g, /1\. &lt;x&gt;/);
   assert.match(K.mapy(start, [start]), /start=9\.982900,48\.399400&end=.*foot_fast&waypoints=9\.98/);
+});
+
+test('jede Art hat eine Erklärung, Eckdaten sind lesbar', () => {
+  assert.deepEqual(Object.keys(K.ARTEN).sort(), Object.keys(K.ERKLAERT).sort());
+  assert.deepEqual(K.eckdaten({ tags: { start_date: '2007-03-18', operator: 'A;B', access: 'private' } }),
+    [['Seit', '18.3.2007'], ['Betreiber', 'A, B'], ['Zugang', 'nicht öffentlich']]);
+  assert.deepEqual(K.eckdaten({}), []);
 });

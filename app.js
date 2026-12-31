@@ -1,4 +1,4 @@
-import { abfrage, orte, kandidaten, hilfspunkte, plane, reichweite, gpx, mapy, titel, abstand } from './kern.js?v=202612311429';
+import { abfrage, orte, kandidaten, hilfspunkte, plane, reichweite, gpx, mapy, titel, abstand, eckdaten, eigentext, ERKLAERT } from './kern.js?v=202612311434';
 
 const $ = (id) => document.getElementById(id);
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://ovp.dresel.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
@@ -6,7 +6,7 @@ const OSRM = 'https://routing.openstreetmap.de/routed-foot';
 const merke = (k, v) => { try { localStorage.setItem('bahnbummel.' + k, JSON.stringify(v)); } catch {} };
 const hole = (k) => { try { return JSON.parse(localStorage.getItem('bahnbummel.' + k)); } catch { return null; } };
 
-let start = null, km = 0, runde = null, halt = 0, lauf = null, versuch = 1, gesehen = new Set();
+let start = null, km = 0, wunsch = 3, runde = null, halt = 0, lauf = null, versuch = 1, gesehen = new Set();
 const speicher = new Map();
 
 // Karte
@@ -17,10 +17,14 @@ const zuletzt = hole('blick');
 if (zuletzt) karte.setView(zuletzt, 14);
 const ebene = L.layerGroup().addTo(karte);
 let startmarke = null, marken = [];
-new ResizeObserver(() => karte.invalidateSize({ pan: false })).observe($('karte'));
+new ResizeObserver(() => {
+  karte.invalidateSize({ pan: false });
+  const o = !$('detail').hidden && runde?.halte[halt];
+  if (o) karte.panInside([o.lat, o.lon], { padding: [40, 40], animate: false });
+}).observe($('karte'));
 
 function zeige(name) {
-  for (const s of ['wahl', 'laden', 'ergebnis']) $(s).hidden = s !== name;
+  for (const s of ['wahl', 'laden', 'ergebnis', 'detail']) $(s).hidden = s !== name;
 }
 function fehler(text) { $('fehler').textContent = text || ''; $('fehler').hidden = !text; }
 
@@ -93,14 +97,28 @@ $('suche').onsubmit = async (e) => {
   } catch { fehler('Die Ortssuche antwortet nicht. Tippe den Start auf der Karte an.'); }
 };
 
-for (const b of document.querySelectorAll('[data-km]')) b.onclick = () => {
-  km = +b.dataset.km; versuch = 1; gesehen = new Set();
-  markiereLaenge(); fehler();
+// Länge: Loslassen plant sofort, Pfeiltasten nach kurzer Pause
+const kmText = (n) => `${n.toLocaleString('de-DE')} km`;
+let tastenruhe = 0;
+function zeigeLaenge() { $('kmwert').textContent = kmText(wunsch); $('km').setAttribute('aria-valuetext', kmText(wunsch)); }
+function waehleLaenge() {
+  clearTimeout(tastenruhe);
+  if ($('wahl').hidden) return;
+  km = wunsch; versuch = 1; gesehen = new Set(); merke('km', km); fehler();
   if (start) los(); else $('startname').textContent = 'Jetzt noch den Start wählen, auch per Tipp auf die Karte.';
-};
-function markiereLaenge() {
-  for (const b of document.querySelectorAll('[data-km]')) b.setAttribute('aria-pressed', String(+b.dataset.km === km));
 }
+const gemerkt = hole('km');
+if (gemerkt >= 1 && gemerkt <= 15) wunsch = gemerkt;
+$('km').value = wunsch; zeigeLaenge();
+$('km').oninput = () => { wunsch = +$('km').value; zeigeLaenge(); };
+// iOS meldet das Loslassen teils nur als „change“, ein Tipp ohne Änderung nur als „pointerup“: beides zählt
+let zieht = false, perHand = false;
+$('km').onpointerdown = () => { zieht = perHand = true; };
+$('km').onkeydown = () => { perHand = false; };
+$('km').onchange = () => { if (perHand) { zieht = false; setTimeout(waehleLaenge); } };
+$('km').onpointercancel = () => { zieht = false; };
+addEventListener('pointerup', () => { if (zieht) { zieht = false; setTimeout(waehleLaenge); } });
+$('km').onkeyup = (e) => { if (e.key === 'Enter') waehleLaenge(); else if (/^(Arrow|Page|Home|End)/.test(e.key)) { clearTimeout(tastenruhe); tastenruhe = setTimeout(waehleLaenge, 1200); } };
 
 // Bahn-Orte holen: Server nacheinander im Abstand von 5 s oder sofort bei Fehler, zwei Durchgänge; die erste Antwort zählt
 async function bahnorte(p, laenge, signal) {
@@ -149,7 +167,7 @@ async function los() {
     $('ladetext').textContent = 'Suche Bahn-Orte …';
     const nah = kandidaten(await bahnorte(start, laenge, signal), start, laenge);
     if (signal.aborted) return;
-    if (!nah.length) return stopp(km < 8 ? `Bei ${km} km liegt kein Bahn-Ort in Reichweite. Wähl eine längere Runde oder einen anderen Start.` : 'Hier liegt kein Bahn-Ort in Reichweite. Wähl einen anderen Start.');
+    if (!nah.length) return stopp(km < 15 ? `Bei ${kmText(km)} liegt kein Bahn-Ort in Reichweite. Wähl eine längere Runde oder einen anderen Start.` : 'Hier liegt kein Bahn-Ort in Reichweite. Wähl einen anderen Start.');
     schritt = 'Wege';
     $('ladetext').textContent = `${nah.length} ${nah.length === 1 ? 'Bahn-Ort' : 'Bahn-Orte'} gefunden, plane die Runde …`;
     const alle = [start, ...nah, ...hilfspunkte(start, laenge)];
@@ -159,7 +177,7 @@ async function los() {
     const nutzbar = pkt.map((p, i) => i).filter((i) => i === 0 || pkt[i].abseits <= 200);
     const liste = nutzbar.map((i) => pkt[i]), m = nutzbar.map((i) => nutzbar.map((j) => tab.distances[i][j]));
     const tour = plane(liste, m, laenge, { gesehen, saat: versuch }).map((i) => liste[i]);
-    if (!tour.length) return stopp(`Die Bahn-Orte hier sind für ${km} km zu Fuß zu weit weg. Wähl eine längere Runde oder einen anderen Start.`);
+    if (!tour.length) return stopp(`Die Bahn-Orte hier sind für ${kmText(km)} zu Fuß zu weit weg. Wähl eine längere Runde oder einen anderen Start.`);
     const weg = await osrm('route', [start, ...tour.map((p) => p.weg), start], 'overview=full&geometries=geojson', signal);
     if (signal.aborted) return;
     const r = weg.routes[0];
@@ -171,7 +189,7 @@ async function los() {
     stopp(schritt === 'Orte' ? 'Der OpenStreetMap-Server ist gerade überlastet. Versuch es in einer Minute noch mal.' : 'Der Wegeplaner antwortet nicht. Versuch es gleich noch mal.');
   }
 }
-function stopp(text) { ebene.clearLayers(); runde = null; km = 0; markiereLaenge(); zeige('wahl'); fehler(text); }
+function stopp(text) { ebene.clearLayers(); runde = null; km = 0; zeige('wahl'); fehler(text); }
 $('abbruch').onclick = () => { lauf?.abort(); stopp(); };
 
 function zeichne() {
@@ -191,30 +209,100 @@ function zeichne() {
 }
 function zeigeHalt(i, schwenk = true) {
   const n = runde.halte.length, o = runde.halte[halt = (i + n) % n];
-  $('haltnr').textContent = `Halt ${halt + 1} von ${n}`;
-  $('haltname').textContent = titel(o);
+  $('haltnr').textContent = $('dnr').textContent = `Halt ${halt + 1} von ${n}`;
+  $('haltname').textContent = $('dname').textContent = titel(o);
   const teile = [];
   if (o.name) teile.push(o.bez);
   if (o.jahr) teile.push(`seit ${o.jahr}`);
   if (o.abseits > 40) teile.push(`${Math.round(o.abseits / 10) * 10} m neben dem Weg`);
   $('haltinfo').textContent = teile.join(', ');
-  const w = /^([a-z-]+):(.+)$/.exec(o.wiki);
-  if (w) {
-    const a = document.createElement('a');
-    a.href = `https://${w[1]}.wikipedia.org/wiki/${encodeURIComponent(w[2].replace(/ /g, '_'))}`;
-    a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Wikipedia';
-    $('haltinfo').append(teile.length ? ' · ' : '', a);
-  }
-  $('vor').disabled = $('nach').disabled = n < 2;
+  $('haltinfo').hidden = !teile.length;
+  $('vor').disabled = $('nach').disabled = $('dvor').disabled = $('dnach').disabled = n < 2;
   marken.forEach((mk, j) => { mk.getElement()?.firstChild.classList.toggle('aktiv', j === halt); mk.setZIndexOffset(j === halt ? 500 : 100); });
-  if (schwenk) karte.panInside([o.lat, o.lon], { padding: [40, 40] });
+  if (!$('detail').hidden) zeigeDetail(o);
+  if (schwenk) requestAnimationFrame(() => { karte.invalidateSize({ pan: false }); karte.panInside([o.lat, o.lon], { padding: [40, 40] }); });
 }
+
+// Infos zum Ort: Wikipedia, sonst Wikidata; Fotos von Wikimedia Commons
+const infos = new Map();
+async function hol(url) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(12000) });
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+const nurText = (html) => new DOMParser().parseFromString(html || '', 'text/html').body.textContent.replace(/\s+/g, ' ').trim();
+async function foto(auswahl, nah) {
+  const d = await hol(`https://commons.wikimedia.org/w/api.php?action=query&format=json&formatversion=2&origin=*&prop=imageinfo&iiprop=url|mime|extmetadata&iiextmetadatafilter=Artist|LicenseShortName&iiurlwidth=500&${auswahl}`);
+  const s = (d.query?.pages || []).sort((a, b) => (a.index || 0) - (b.index || 0)).find((x) => x.imageinfo?.[0]?.thumburl && /jpeg|png|webp/.test(x.imageinfo[0].mime));
+  if (!s) return null;
+  const b = s.imageinfo[0], m = b.extmetadata || {};
+  return { url: b.thumburl, seite: b.descriptionurl, nah, von: [nurText(m.Artist?.value).slice(0, 60), nurText(m.LicenseShortName?.value)].filter(Boolean).join(', ') };
+}
+function info(o) {
+  if (!infos.has(o.id)) infos.set(o.id, ladeInfo(o));
+  return infos.get(o.id);
+}
+async function ladeInfo(o) {
+  const aus = { text: '', wiki: '', bild: null };
+  let artikel = /^([a-z-]+):(.+)$/.exec(o.wiki), datei = /^File:/.test(o.tags.wikimedia_commons || '') ? o.tags.wikimedia_commons.slice(5) : '';
+  if (artikel) artikel = [artikel[1], artikel[2]];
+  if (o.wikidata && !artikel) try {
+    const e = (await hol(`https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&origin=*&props=sitelinks|claims&sitefilter=dewiki&ids=${o.wikidata}`)).entities[o.wikidata];
+    if (e.sitelinks?.dewiki) artikel = ['de', e.sitelinks.dewiki.title];
+    datei ||= e.claims?.P18?.[0]?.mainsnak?.datavalue?.value || '';
+  } catch (e) { console.warn('Wikidata:', e); }
+  if (artikel) {
+    const [sprache, name] = artikel, seite = encodeURIComponent(name.split('#')[0].replace(/ /g, '_'));
+    aus.wiki = `https://${sprache}.wikipedia.org/wiki/${seite}`;
+    try {
+      const d = await hol(`https://${sprache}.wikipedia.org/api/rest_v1/page/summary/${seite}`);
+      if (d.type !== 'disambiguation') aus.text = d.extract || '';
+      const q = d.originalimage?.source || '';
+      if (!datei && q.includes('/commons/')) datei = decodeURIComponent(q.split('?')[0].split('/').pop());
+    } catch (e) { console.warn('Wikipedia:', e); }
+  }
+  try { if (datei) aus.bild = await foto(`titles=${encodeURIComponent('File:' + datei)}`, false); } catch (e) { console.warn('Foto:', e); }
+  try { aus.bild ||= await foto(`generator=geosearch&ggsnamespace=6&ggsradius=60&ggslimit=10&ggscoord=${o.lat}|${o.lon}`, true); } catch (e) { console.warn('Foto:', e); }
+  return aus;
+}
+const verweis = (text, url) => { const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = text; return a; };
+async function zeigeDetail(o) {
+  const mal = (d) => {
+    const eigen = eigentext(o);
+    $('dtext').textContent = [d?.text || ERKLAERT[o.art], eigen].filter(Boolean).join(' ');
+    $('ddaten').replaceChildren(...[['Art', o.bez], ...eckdaten(o)].flatMap(([k, w]) => {
+      const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = w; return [a, b];
+    }));
+    const links = [];
+    if (d?.wiki) links.push(verweis('Wikipedia', d.wiki));
+    const web = o.tags.website || o.tags['contact:website'] || '';
+    if (/^https?:\/\//.test(web)) links.push(verweis('Website', web));
+    links.push(verweis('Street View', `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${o.lat},${o.lon}`));
+    $('dlinks').replaceChildren(...links);
+    $('dbild').hidden = !d?.bild;
+    if (d?.bild) {
+      const img = $('dbild').querySelector('img');
+      img.onerror = () => { $('dbild').hidden = true; };
+      img.src = d.bild.url; img.alt = d.bild.nah ? 'Foto aus der Umgebung' : `Foto: ${titel(o)}`;
+      $('dbild').querySelector('figcaption').replaceChildren(d.bild.nah ? 'Aus der Umgebung, zeigt evtl. etwas anderes. ' : '', verweis(`Foto: ${d.bild.von || 'Wikimedia Commons'}`, d.bild.seite));
+    }
+  };
+  $('dinhalt').scrollTop = 0;
+  mal(null);
+  const d = await info(o);
+  if (runde?.halte[halt] === o && !$('detail').hidden) mal(d);
+}
+$('mehr').onclick = () => { zeige('detail'); zeigeHalt(halt); };
+$('dzu').onclick = () => { zeige('ergebnis'); };
+$('dvor').onclick = () => zeigeHalt(halt - 1);
+$('dnach').onclick = () => zeigeHalt(halt + 1);
 $('vor').onclick = () => zeigeHalt(halt - 1);
 $('nach').onclick = () => zeigeHalt(halt + 1);
-$('zurueck').onclick = () => { ebene.clearLayers(); runde = null; km = 0; markiereLaenge(); zeige('wahl'); };
+$('zurueck').onclick = () => { ebene.clearLayers(); runde = null; km = 0; zeige('wahl'); };
 $('andere').onclick = () => { for (const o of runde.halte) gesehen.add(o.id); versuch++; los(); };
 
 $('gpx').onclick = async () => {
+  for (const o of runde.halte) o.text = eigentext(o) || ERKLAERT[o.art];
   const name = `Bahnbummel ${(runde.laenge / 1000).toFixed(1).replace('.', ',')} km`;
   const datei = new File([gpx(name, runde.linie, runde.halte)], `bahnbummel-${new Date().toISOString().slice(0, 10)}.gpx`, { type: 'application/gpx+xml' });
   // Am Handy über „Teilen“ direkt an Mapy & Co., sonst als Download

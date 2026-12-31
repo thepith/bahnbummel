@@ -46,6 +46,52 @@ export const ARTEN = {
   info: ['Infotafel oder Infostelle', 4], sonst: ['Bahn-Ort', 5],
 };
 
+// Was man an so einem Ort sieht, falls es keinen eigenen Text gibt
+export const ERKLAERT = {
+  lok: 'Hier steht ein altes Schienenfahrzeug als Ausstellungsstück.',
+  museum: 'Ein Museum rund um die Bahn. Schau vor dem Besuch nach den Öffnungszeiten.',
+  drehscheibe: 'Eine drehbare Gleisbrücke. Auf ihr werden Loks gewendet oder auf die Gleise eines Lokschuppens verteilt. Vor allem Dampfloks mussten gewendet werden.',
+  lokschuppen: 'Hier werden oder wurden Loks abgestellt und gewartet. Ringförmige Schuppen liegen meist an einer Drehscheibe.',
+  wasserkran: 'Aus dem schwenkbaren Kran bekamen Dampfloks ihr Wasser.',
+  wasserturm: 'Der Turm speicherte Wasser für die Dampfloks und sorgte für den nötigen Druck.',
+  altbahnhof: 'Hier hielten früher Züge. Oft erkennt man noch das Empfangsgebäude oder den Bahnsteig.',
+  bruecke: 'Eine Brücke mit Bezug zur Bahn: Entweder fahren Züge darüber oder sie führt über die Gleise.',
+  denkmal: 'Ein Denkmal oder eine Gedenktafel mit Bezug zur Bahn.',
+  altstellwerk: 'Von hier wurden früher Weichen und Signale gestellt.',
+  schranke: 'Von so einem Posten aus wurden die Schranken eines Bahnübergangs bedient.',
+  stellwerk: 'Von hier werden Weichen und Signale gestellt.',
+  estw: 'Ein elektronisches Stellwerk: Computer steuern Weichen und Signale. Von außen meist ein schlichter Zweckbau.',
+  bahnhof: 'Ein Bahnhof mit Zugverkehr.',
+  haltepunkt: 'Eine kleine Station ohne Weichen: Züge halten hier nur, sie können nicht wenden oder überholen.',
+  trasse: 'Hier verläuft der Weg auf einer ehemaligen Bahnstrecke. Typisch sind sanfte Steigungen, weite Kurven, Dämme und Einschnitte.',
+  schiebebuehne: 'Eine seitlich fahrbare Gleisbrücke, die Fahrzeuge zwischen parallelen Gleisen versetzt.',
+  bekohlung: 'Hier wurden Dampfloks mit Kohle beladen.',
+  werk: 'In dieser Werkstatt werden Züge gewartet. Zu sehen ist sie meist nur von außen.',
+  ubahn: 'Eine Station der U-Bahn oder Stadtbahn.',
+  strecke: 'Ein Streckengleis, das nicht mehr befahren wird. Je nach Stelle sieht man Schienen, Schotter oder nur noch den Verlauf.',
+  info: 'Hier gibt es Informationen zu einem Bahnthema.',
+  sonst: 'Ein Ort mit Bezug zur Bahn.',
+};
+
+const sauber = (t) => String(t || '').split(';').map((x) => x.trim()).filter(Boolean).join(', ');
+// Eckdaten aus den OpenStreetMap-Angaben: [[Bezeichnung, Wert]]
+export function eckdaten(o) {
+  const t = o.tags || {}, aus = [];
+  const dazu = (k, w) => { w = sauber(w); if (w && w.length <= 140) aus.push([k, w]); };
+  const datum = (d) => { const m = /^(\d{4})(?:-(\d\d))?(?:-(\d\d))?$/.exec(d || ''); return m ? [m[3] && +m[3], m[2] && +m[2], m[1]].filter(Boolean).join('.') : d; };
+  dazu('Seit', datum(t.start_date));
+  dazu('Bis', datum(t.end_date));
+  dazu('Baureihe', t['railway:class'] || t.model);
+  dazu('Hersteller', t.manufacturer);
+  dazu('Architekt', t.architect);
+  dazu('Betreiber', t.operator);
+  dazu('Öffnungszeiten', t.opening_hours);
+  if (t.heritage && t.heritage !== 'no') dazu('Denkmalschutz', 'ja');
+  if (/^(private|no)$/.test(t.access || '')) dazu('Zugang', 'nicht öffentlich');
+  return aus;
+}
+export const eigentext = (o) => { const t = o.tags || {}; return t['description:de'] || t.description || t['inscription:de'] || t.inscription || ''; };
+
 export function erkenne(t) {
   const frueher = t['disused:railway'] || t['abandoned:railway'] || t['railway:historic'] || '';
   const r = t.railway || '', stillgelegt = t.disused === 'yes' || t.abandoned === 'yes';
@@ -97,7 +143,7 @@ export function orte(elemente) {
     const bekannt = t.wikipedia || t.wikidata || t.heritage || t.historic;
     const jahr = /^\d{4}/.exec(t.start_date || '');
     roh.push({ lat: +p.lat, lon: +p.lon, art, bez, name, punkte: basis + (bekannt ? 2 : 0),
-      wiki: t.wikipedia || '', jahr: jahr ? jahr[0] : '', id: `${e.type}/${e.id}` });
+      wiki: t.wikipedia || '', wikidata: /^Q\d+$/.test(t.wikidata || '') ? t.wikidata : '', tags: t, jahr: jahr ? jahr[0] : '', id: `${e.type}/${e.id}` });
   }
   roh.sort((a, b) => b.punkte - a.punkte || (b.name ? 1 : 0) - (a.name ? 1 : 0));
   const aus = [];
@@ -108,7 +154,7 @@ export function orte(elemente) {
       if (o.art === 'strecke' || o.art === 'trasse') return d < (o.art === x.art ? 700 : 150);
       return o.art === x.art && d < 60 || /bahnhof|haltepunkt/.test(o.art) && /bahnhof/.test(x.art) && d < 150;
     });
-    if (doppelt) { doppelt.wiki ||= o.wiki; doppelt.jahr ||= o.jahr; } else aus.push(o);
+    if (doppelt) { doppelt.wiki ||= o.wiki; doppelt.wikidata ||= o.wikidata; doppelt.tags = { ...o.tags, ...doppelt.tags }; doppelt.jahr ||= o.jahr; } else aus.push(o);
   }
   return aus;
 }
@@ -157,7 +203,7 @@ function entwirre(m, tour) {
 }
 
 // punkte[0] ist der Start. m: Fußwege in Metern. Liefert die Reihenfolge als Indizes ohne Start.
-export function plane(punkte, m, laenge, { gesehen = new Set(), saat = 1, maxOrte = 8 } = {}) {
+export function plane(punkte, m, laenge, { gesehen = new Set(), saat = 1, maxOrte = laenge > 9000 ? 11 : 8 } = {}) {
   const w = zufall(saat), grenze = laenge * 1.1;
   const erreichbar = (i) => m[0][i] != null && m[i][0] != null && punkte.every((_, j) => m[i][j] != null || m[0][j] == null);
   const wert = (i) => punkte[i].punkte * (gesehen.has(punkte[i].id) ? 0.25 : 1) * ((punkte[i].abseits || 0) > 90 ? 0.7 : 1);
@@ -206,7 +252,7 @@ export function plane(punkte, m, laenge, { gesehen = new Set(), saat = 1, maxOrt
 const xml = (s) => String(s).replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]));
 export const titel = (o) => o.name || o.bez;
 export function gpx(name, linie, halte) {
-  const wpt = halte.map((o, i) => `  <wpt lat="${o.lat.toFixed(6)}" lon="${o.lon.toFixed(6)}"><name>${xml(`${i + 1}. ${titel(o)}`)}</name><desc>${xml(o.bez)}</desc></wpt>`).join('\n');
+  const wpt = halte.map((o, i) => `  <wpt lat="${o.lat.toFixed(6)}" lon="${o.lon.toFixed(6)}"><name>${xml(`${i + 1}. ${titel(o)}`)}</name><desc>${xml([o.name && o.bez, o.text].filter(Boolean).join('. ') || o.bez)}</desc></wpt>`).join('\n');
   const trk = linie.map(([lon, lat]) => `<trkpt lat="${lat.toFixed(6)}" lon="${lon.toFixed(6)}"/>`).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="Bahnbummel" xmlns="http://www.topografix.com/GPX/1/1">

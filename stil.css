@@ -20,11 +20,14 @@ input::placeholder { color:var(--leise); }
 #startname.gesetzt { color:var(--text); }
 #treffer { display:grid; gap:6px; }
 #treffer button { text-align:left; min-height:44px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-/* Längen als Stationen auf einer Strecke */
-.laengen { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
-.laengen button { font-size:26px; font-weight:700; min-height:60px; padding:0; }
-.laengen small { font-size:15px; font-weight:400; margin-left:4px; color:var(--leise); }
-.laengen button[aria-pressed=true] { border-color:var(--echse); box-shadow:inset 0 0 0 2px var(--echse); }
+/* Regler: die Echse läuft auf dem Gleis */
+.regler label { display:flex; justify-content:space-between; align-items:baseline; }
+.regler output { font-size:30px; font-weight:700; line-height:1; font-variant-numeric:tabular-nums; }
+.regler p { color:var(--leise); font-size:15px; }
+#km { padding:0; border:0; height:56px; min-height:56px; margin:0; -webkit-appearance:none; touch-action:pan-y; cursor:pointer;
+  background:linear-gradient(var(--leise),var(--leise)) 0 40px/100% 4px no-repeat, repeating-linear-gradient(90deg,var(--rand) 0 8px,transparent 8px 20px) 0 44px/100% 8px no-repeat; }
+#km::-webkit-slider-thumb { -webkit-appearance:none; width:78px; height:56px; border:0; background:url(echse.svg?v=1) 50% 8px/78px 34px no-repeat; }
+#km::-moz-range-thumb { width:78px; height:56px; border:0; border-radius:0; background:url(echse.svg?v=1) 50% 8px/78px 34px no-repeat; }
 #laden { text-align:center; }
 .gleis { height:56px; overflow:hidden; border-bottom:4px solid var(--leise); background:repeating-linear-gradient(90deg,var(--rand) 0 12px,transparent 12px 30px) bottom/100% 8px no-repeat; }
 .gleis img { display:block; margin-top:14px; animation:lauf 4s linear infinite; }
@@ -32,11 +35,24 @@ input::placeholder { color:var(--leise); }
 @media (prefers-reduced-motion:reduce) { .gleis img { animation:none; margin-inline:auto; } }
 .halt { display:grid; grid-template-columns:48px 1fr 48px; gap:12px; align-items:center; min-height:84px; }
 .halt button { padding:0; font-size:28px; height:64px; }
-.halt div { min-width:0; }
+.halt #mehr { min-width:0; height:auto; padding:4px 0; text-align:left; background:none; border:0; font-size:15px; display:grid; gap:1px; }
+.mehr { text-decoration:underline; text-underline-offset:3px; }
 #haltnr { color:var(--echse); font-size:15px; }
 #haltname { font-size:20px; font-weight:700; line-height:1.2; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 #haltinfo { color:var(--leise); font-size:15px; }
-#haltinfo a { color:var(--text); display:inline-block; padding:6px 0; }
+#detail { grid-template-rows:auto minmax(0,1fr) auto; max-height:min(74dvh,640px); }
+#detail .kopf { align-items:flex-start; }
+#dnr { color:var(--echse); font-size:15px; }
+#dname { font-size:22px; overflow-wrap:anywhere; }
+#dinhalt { overflow-y:auto; display:grid; gap:10px; align-content:start; }
+#dbild img { display:block; width:100%; height:min(20dvh,180px); object-fit:cover; border-radius:6px; background:var(--dunkel); }
+#dbild figcaption { color:var(--leise); font-size:13px; margin-top:4px; }
+#dbild a,#dlinks a { color:var(--text); }
+#dtext { font-family:system-ui,sans-serif; font-size:16px; line-height:1.45; }
+#ddaten { display:grid; grid-template-columns:auto 1fr; gap:2px 14px; font-size:16px; }
+#ddaten dt { color:var(--leise); } #ddaten dd { margin:0; overflow-wrap:anywhere; }
+#dlinks { display:flex; flex-wrap:wrap; gap:0 18px; } #dlinks a { padding:10px 0; }
+.paar { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
 .knoepfe { display:grid; grid-template-columns:1.5fr .7fr 1.3fr; gap:8px; }
 .knoepfe > * { padding:0 6px; white-space:nowrap; }
 a.haupt { display:grid; place-items:center; text-decoration:none; }
