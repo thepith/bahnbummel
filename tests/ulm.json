@@ -1,0 +1,11 @@
+[{"type":"node","id":1384282612,"lat":48.3994159,"lon":9.9826024,"tags":{"name":"Ulm Hauptbahnhof","railway":"station","train":"yes","wikipedia":"de:Ulm Hauptbahnhof"}},
+{"type":"node","id":4406683143,"lat":48.4071325,"lon":9.9948283,"tags":{"name":"Ulm Ost","railway":"halt","train":"yes","wikipedia":"de:Haltepunkt Ulm Ost"}},
+{"type":"way","id":4297691,"center":{"lat":48.406265,"lon":9.9848356},"tags":{"abandoned:railway":"rail","railway":"abandoned","usage":"main"}},
+{"type":"way","id":24292430,"center":{"lat":48.4053354,"lon":9.9804316},"tags":{"bridge":"yes","disused:railway":"rail","railway":"disused","usage":"main"}},
+{"type":"way","id":24292687,"center":{"lat":48.401294,"lon":9.9825958},"tags":{"abandoned:railway":"rail","railway":"abandoned"}},
+{"type":"way","id":102574966,"center":{"lat":48.404363,"lon":9.9694719},"tags":{"railway":"turntable"}},
+{"type":"way","id":102574982,"center":{"lat":48.4046056,"lon":9.9697928},"tags":{"building":"yes","railway":"roundhouse"}},
+{"type":"way","id":102575036,"center":{"lat":48.4046151,"lon":9.9707105},"tags":{"abandoned:railway":"turntable","railway":"abandoned"}},
+{"type":"way","id":155645540,"center":{"lat":48.3965135,"lon":9.9828426},"tags":{"name":"Ulm Hbf","disused":"no","railway":"signal_box","railway:signal_box":"track_diagram"}},
+{"type":"way","id":155645549,"center":{"lat":48.3967963,"lon":9.9825935},"tags":{"name":"ESTW-UZ Ulm Hbf","railway":"signal_box","railway:signal_box":"electronic","start_date":"2007-03-18"}},
+{"type":"way","id":203211471,"center":{"lat":48.4028074,"lon":9.9663785},"tags":{"name":"DB Regio Werk Ulm","railway":"workshop","start_date":"2013-11-11","wikipedia":"de:Ulm Rangierbahnhof"}}]

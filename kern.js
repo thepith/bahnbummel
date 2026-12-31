@@ -1,0 +1,223 @@
+// Rechenkern ohne Browser-Abhängigkeiten: Bahn-Orte erkennen, Runde wählen, Export bauen
+
+const RAD = Math.PI / 180;
+export function abstand(a, b) {
+  const x = (b.lon - a.lon) * RAD * Math.cos((a.lat + b.lat) / 2 * RAD), y = (b.lat - a.lat) * RAD;
+  return Math.hypot(x, y) * 6371000;
+}
+export function versetzt(p, meter, grad) {
+  return { lat: p.lat + meter * Math.cos(grad * RAD) / 111195,
+    lon: p.lon + meter * Math.sin(grad * RAD) / (111195 * Math.cos(p.lat * RAD)) };
+}
+
+// Luftlinie, bis zu der sich ein Ort für die gewünschte Länge lohnt (Hin- und Rückweg mit Umwegen)
+export const reichweite = (laenge) => laenge / 2.3;
+
+const ALT = 'station|halt|signal_box|crossing_box|turntable|roundhouse|water_crane|water_tower|engine_shed';
+export function abfrage(p, radius) {
+  const no = versetzt(p, radius * Math.SQRT2, 45), sw = versetzt(p, radius * Math.SQRT2, 225);
+  const box = [sw.lat, sw.lon, no.lat, no.lon].map((z) => z.toFixed(5)).join(',');
+  const wort = 'bahn|gleis|lokomotiv|dampflok|stellwerk';
+  return `[out:json][timeout:25][bbox:${box}];(
+nwr[railway~"^(${ALT}|traverser|museum|monument|coaling_facility|workshop)$"];
+nwr["disused:railway"~"^(${ALT})$"];
+nwr["abandoned:railway"~"^(${ALT})$"];
+nwr["railway:historic"~"^(${ALT})"];
+nwr[historic~"^(railway|railway_station|locomotive|railway_car|railway_carriage|tram|train)$"];
+nwr[building=train_station];
+nwr[tourism][name~"${wort}",i];
+nwr[historic][name~"${wort}",i];
+way[man_made=bridge][name~"bahn|viadukt",i];
+way[railway][bridge]["bridge:name"];
+way[railway=abandoned][highway];
+way[railway~"^(disused|abandoned)$"][usage~"^(main|branch)$"];
+);out center tags 500;`;
+}
+
+// Art → [Bezeichnung, Punkte]. Mehr Punkte = lohnt eher den Weg.
+export const ARTEN = {
+  lok: ['Ausgestelltes Schienenfahrzeug', 10], museum: ['Bahnmuseum', 9], drehscheibe: ['Drehscheibe', 9],
+  lokschuppen: ['Lokschuppen', 9], wasserkran: ['Wasserkran', 8], wasserturm: ['Wasserturm', 7],
+  altbahnhof: ['Ehemaliger Bahnhof', 8], bruecke: ['Bahnbrücke', 7], denkmal: ['Bahn-Denkmal', 7],
+  altstellwerk: ['Ehemaliges Stellwerk', 7], schranke: ['Schrankenposten', 6], stellwerk: ['Stellwerk', 5],
+  bahnhof: ['Bahnhof', 5], trasse: ['Weg auf alter Bahntrasse', 6], schiebebuehne: ['Schiebebühne', 6],
+  bekohlung: ['Bekohlungsanlage', 7], haltepunkt: ['Haltepunkt', 3], werk: ['Bahnwerkstatt', 3],
+  estw: ['Elektronisches Stellwerk', 2], ubahn: ['U-Bahn- oder Stadtbahn-Station', 1], strecke: ['Stillgelegte Strecke', 2],
+  sonst: ['Bahn-Ort', 5],
+};
+
+export function erkenne(t) {
+  const frueher = t['disused:railway'] || t['abandoned:railway'] || t['railway:historic'] || '';
+  const r = t.railway || '', stillgelegt = t.disused === 'yes' || t.abandoned === 'yes';
+  const alt = (w) => new RegExp(`^${w}`).test(frueher);
+  const ist = (w) => r === w || alt(w);
+  if (/^(locomotive|railway_car|railway_carriage|tram|train)$/.test(t.historic || '')) return 'lok';
+  if (r === 'museum') return 'museum';
+  if (ist('turntable')) return 'drehscheibe';
+  if (ist('roundhouse') || ist('engine_shed')) return 'lokschuppen';
+  if (ist('water_crane')) return 'wasserkran';
+  if (ist('water_tower')) return 'wasserturm';
+  if (r === 'coaling_facility') return 'bekohlung';
+  if (r === 'traverser') return 'schiebebuehne';
+  if (ist('crossing_box')) return 'schranke';
+  if (alt('signal_box') || (r === 'signal_box' && stillgelegt)) return 'altstellwerk';
+  if (r === 'signal_box') return t['railway:signal_box'] === 'electronic' ? 'estw' : 'stellwerk';
+  if (r === 'workshop') return 'werk';
+  if (r === 'station' || r === 'halt') {
+    if (stillgelegt) return 'altbahnhof';
+    if (/^(subway|light_rail)$/.test(t.station || '') || (t.subway === 'yes' && t.train !== 'yes')) return 'ubahn';
+    return r === 'halt' ? 'haltepunkt' : 'bahnhof';
+  }
+  if (alt('station') || alt('halt') || t.historic === 'railway_station') return 'altbahnhof';
+  if (t.building === 'train_station') return 'bahnhof';
+  if (r === 'monument') return 'denkmal';
+  // Ab hier zählt der Name; Autobahn, Seilbahn, Kegelbahn usw. sind keine Eisenbahn
+  const name = t['bridge:name'] || t.name || '';
+  const fremd = /(auto|kegel|bowling|seil|renn|kart|eis|lauf|rodel|minigolf|schwebe|luft|flug)bahn(?!hof)|gleisdreieck/i.test(name.replace(/eisenbahn/ig, 'Zug'));
+  if (/^(rail|narrow_gauge|disused|abandoned|preserved)$/.test(r) && t.bridge && t['bridge:name']) return 'bruecke';
+  if (t.man_made === 'bridge') return fremd ? null : 'bruecke';
+  if (/^(abandoned|disused)$/.test(r)) return t.highway ? 'trasse' : t.usage ? 'strecke' : null;
+  if (t.historic === 'railway') return 'sonst';
+  if (fremd || /^(hotel|guest_house|apartment|hostel|chalet|motel|camp_site|caravan_site|picnic_site)$/.test(t.tourism || '')) return null;
+  if (t.tourism === 'museum') return 'museum';
+  if (/^(memorial|monument)$/.test(t.historic || '')) return 'denkmal';
+  if (t.historic || t.tourism) return 'sonst';
+  return null;
+}
+
+export function orte(elemente) {
+  const roh = [];
+  for (const e of elemente) {
+    const t = e.tags || {}, art = erkenne(t), p = e.center || e;
+    if (!art || p.lat == null) continue;
+    const [bez, basis] = ARTEN[art];
+    const name = (art === 'bruecke' && t['bridge:name']) || (art === 'strecke' || art === 'trasse' ? '' : t.name) || '';
+    const bekannt = t.wikipedia || t.wikidata || t.heritage || t.historic;
+    const jahr = /^\d{4}/.exec(t.start_date || '');
+    roh.push({ lat: +p.lat, lon: +p.lon, art, bez, name, punkte: basis + (bekannt ? 2 : 0),
+      wiki: t.wikipedia || '', jahr: jahr ? jahr[0] : '', id: `${e.type}/${e.id}` });
+  }
+  roh.sort((a, b) => b.punkte - a.punkte || (b.name ? 1 : 0) - (a.name ? 1 : 0));
+  const aus = [];
+  for (const o of roh) {
+    const doppelt = aus.find((x) => {
+      const d = abstand(x, o);
+      if (o.name && o.name === x.name && d < 300) return true;
+      if (o.art === 'strecke' || o.art === 'trasse') return d < (o.art === x.art ? 700 : 150);
+      return o.art === x.art && d < 60 || /bahnhof|haltepunkt/.test(o.art) && /bahnhof/.test(x.art) && d < 150;
+    });
+    if (doppelt) { doppelt.wiki ||= o.wiki; doppelt.jahr ||= o.jahr; } else aus.push(o);
+  }
+  return aus;
+}
+
+// Die besten Orte im Umkreis; nahe Orte zuerst, wenn sie gleich interessant sind
+export function kandidaten(alle, start, laenge, max = 45) {
+  const r = reichweite(laenge);
+  return alle.map((o) => ({ ...o, luft: abstand(start, o) })).filter((o) => o.luft <= r)
+    .sort((a, b) => (b.punkte - 4 * b.luft / r) - (a.punkte - 4 * a.luft / r)).slice(0, max);
+}
+// Hilfspunkte ohne Bahnbezug, mit denen eine zu kurze Runde verlängert wird
+export function hilfspunkte(start, laenge) {
+  const aus = [];
+  for (const [f, dreh] of [[0.12, 0], [0.2, 22.5], [0.3, 0]])
+    for (let g = 0; g < 360; g += 45) aus.push({ ...versetzt(start, laenge * f, g + dreh), hilf: true, punkte: 0 });
+  return aus;
+}
+
+function zufall(saat) {
+  return () => { saat = (saat + 0x6D2B79F5) | 0; let t = Math.imul(saat ^ (saat >>> 15), 1 | saat);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+export function rundenlaenge(m, tour) {
+  let s = 0, vor = 0;
+  for (const i of tour) { s += m[vor][i]; vor = i; }
+  return s + m[vor][0];
+}
+function besterPlatz(m, tour, k) {
+  let bestes = Infinity, platz = 0;
+  for (let i = 0; i <= tour.length; i++) {
+    const a = i ? tour[i - 1] : 0, b = i < tour.length ? tour[i] : 0;
+    const mehr = m[a][k] + m[k][b] - m[a][b];
+    if (mehr < bestes) { bestes = mehr; platz = i; }
+  }
+  return [bestes, platz];
+}
+function entwirre(m, tour) {
+  for (let besser = true, n = 0; besser && n < 30; n++) {
+    besser = false;
+    for (let i = 0; i < tour.length - 1; i++) for (let j = i + 1; j < tour.length; j++) {
+      const neu = [...tour.slice(0, i), ...tour.slice(i, j + 1).reverse(), ...tour.slice(j + 1)];
+      if (rundenlaenge(m, neu) < rundenlaenge(m, tour) - 1) { tour = neu; besser = true; }
+    }
+  }
+  return tour;
+}
+
+// punkte[0] ist der Start. m: Fußwege in Metern. Liefert die Reihenfolge als Indizes ohne Start.
+export function plane(punkte, m, laenge, { gesehen = new Set(), saat = 1, maxOrte = 8 } = {}) {
+  const w = zufall(saat), grenze = laenge * 1.1;
+  const erreichbar = (i) => m[0][i] != null && m[i][0] != null && punkte.every((_, j) => m[i][j] != null || m[0][j] == null);
+  const wert = (i) => punkte[i].punkte * (gesehen.has(punkte[i].id) ? 0.25 : 1) * ((punkte[i].abseits || 0) > 90 ? 0.7 : 1);
+  const alle = punkte.map((_, i) => i).slice(1).filter(erreichbar);
+  const ziele = alle.filter((i) => !punkte[i].hilf), helfer = alle.filter((i) => punkte[i].hilf);
+  let beste = [], bestwert = -Infinity;
+  for (let lauf = 0; lauf < 250; lauf++) {
+    let tour = [], offen = ziele.slice(), l = 0;
+    const streu = lauf ? 0.8 : 0;
+    while (offen.length && tour.length < maxOrte) {
+      let wahl = null;
+      for (const k of offen) {
+        const [mehr, platz] = besterPlatz(m, tour, k);
+        if (l + mehr > grenze) continue;
+        const g = wert(k) / (Math.max(mehr, 0) + laenge * 0.05) * (1 + streu * (w() * 2 - 1));
+        if (!wahl || g > wahl.g) wahl = { k, platz, g };
+      }
+      if (!wahl) break;
+      tour.splice(wahl.platz, 0, wahl.k);
+      tour = entwirre(m, tour);
+      l = rundenlaenge(m, tour);
+      offen = offen.filter((k) => k !== wahl.k);
+    }
+    // Viele gleiche Orte sind langweilig: jede Wiederholung einer Art zählt weniger
+    const arten = {};
+    const summe = tour.reduce((s, i) => { const n = arten[punkte[i].art] = (arten[punkte[i].art] || 0) + 1; return s + wert(i) / Math.sqrt(n); }, 0);
+    const g = summe - 8 * Math.abs(laenge - l) / laenge;
+    if (tour.length && g > bestwert) { bestwert = g; beste = tour; }
+  }
+  if (!beste.length) return [];
+  // Zu kurz? Ein oder zwei Schlenker, die am nächsten an die Wunschlänge kommen
+  const fehl = (t) => Math.abs(laenge - rundenlaenge(m, t));
+  for (let n = 0; n < 2 && rundenlaenge(m, beste) < laenge * 0.9; n++) {
+    let neu = beste;
+    for (const h of helfer) {
+      if (beste.includes(h)) continue;
+      const t = beste.slice(); t.splice(besterPlatz(m, beste, h)[1], 0, h);
+      if (rundenlaenge(m, t) <= grenze && fehl(t) < fehl(neu)) neu = t;
+    }
+    if (neu === beste) break;
+    beste = neu;
+  }
+  return beste;
+}
+
+const xml = (s) => String(s).replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]));
+export const titel = (o) => o.name || o.bez;
+export function gpx(name, linie, halte) {
+  const wpt = halte.map((o, i) => `  <wpt lat="${o.lat.toFixed(6)}" lon="${o.lon.toFixed(6)}"><name>${xml(`${i + 1}. ${titel(o)}`)}</name><desc>${xml(o.bez)}</desc></wpt>`).join('\n');
+  const trk = linie.map(([lon, lat]) => `<trkpt lat="${lat.toFixed(6)}" lon="${lon.toFixed(6)}"/>`).join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Bahnbummel" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata><name>${xml(name)}</name><copyright author="OpenStreetMap contributors"><license>https://www.openstreetmap.org/copyright</license></copyright></metadata>
+${wpt}
+  <trk><name>${xml(name)}</name><trkseg>
+${trk}
+  </trkseg></trk>
+</gpx>
+`;
+}
+// Mapy nimmt höchstens 15 Zwischenpunkte
+export function mapy(start, punkte) {
+  const k = (p) => `${p.lon.toFixed(6)},${p.lat.toFixed(6)}`;
+  return `https://mapy.com/fnc/v1/route?mapset=outdoor&start=${k(start)}&end=${k(start)}&routeType=foot_fast&waypoints=${punkte.slice(0, 15).map(k).join(';')}`;
+}

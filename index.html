@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bahnbummel</title>
+<meta name="description" content="Kurze Rundspaziergänge zu Bahn-Orten in deiner Nähe.">
+<meta name="theme-color" content="#24302b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bahnbummel">
+<link rel="icon" href="icon.png?v=1">
+<link rel="apple-touch-icon" href="icon.png?v=1">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="stil.css?v=202612311424">
+<script defer src="vendor/leaflet.js"></script>
+<script type="module" src="app.js?v=202612311424"></script>
+</head>
+<body>
+<div id="karte" aria-label="Karte"></div>
+
+<main id="tafel">
+  <section id="wahl">
+    <div class="kopf"><h1>Bahnbummel</h1><img src="echse.svg?v=1" alt="" width="92" height="40"></div>
+    <div class="ort">
+      <button id="hier" type="button">Mein Standort</button>
+      <form id="suche" role="search"><input id="q" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Startpunkt suchen" placeholder="Ort oder Adresse"></form>
+    </div>
+    <div id="treffer" hidden></div>
+    <p id="startname" aria-live="polite">Oder tippe auf die Karte.</p>
+    <div class="laengen" role="group" aria-label="Länge der Runde">
+      <button type="button" data-km="2">2<small>km</small></button>
+      <button type="button" data-km="3">3<small>km</small></button>
+      <button type="button" data-km="5">5<small>km</small></button>
+      <button type="button" data-km="8">8<small>km</small></button>
+    </div>
+  </section>
+
+  <section id="laden" hidden role="status">
+    <div class="gleis"><img src="echse.svg?v=1" alt="" width="92" height="40"></div>
+    <p id="ladetext"></p>
+    <button id="abbruch" type="button">Abbrechen</button>
+  </section>
+
+  <section id="ergebnis" hidden>
+    <div class="kopf"><h2 id="masse"></h2><button id="zurueck" type="button">Ändern</button></div>
+    <div class="halt">
+      <button id="vor" type="button" aria-label="Vorheriger Halt">‹</button>
+      <div aria-live="polite"><p id="haltnr"></p><p id="haltname"></p><p id="haltinfo"></p></div>
+      <button id="nach" type="button" aria-label="Nächster Halt">›</button>
+    </div>
+    <div class="knoepfe">
+      <a id="mapy" class="haupt" target="_blank" rel="noopener">In Mapy öffnen</a>
+      <button id="gpx" type="button">GPX</button>
+      <button id="andere" type="button">Andere Runde</button>
+    </div>
+  </section>
+  <p id="fehler" role="alert" hidden></p>
+</main>
+</body>
+</html>
