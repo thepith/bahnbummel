@@ -1,4 +1,4 @@
-import { abfrage, orte, kandidaten, hilfspunkte, plane, reichweite, gpx, mapy, titel, abstand } from './kern.js?v=202612311428';
+import { abfrage, orte, kandidaten, hilfspunkte, plane, reichweite, gpx, mapy, titel, abstand } from './kern.js?v=202612311429';
 
 const $ = (id) => document.getElementById(id);
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://ovp.dresel.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];

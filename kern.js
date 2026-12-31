@@ -43,7 +43,7 @@ export const ARTEN = {
   bahnhof: ['Bahnhof', 5], trasse: ['Weg auf alter Bahntrasse', 6], schiebebuehne: ['Schiebebühne', 6],
   bekohlung: ['Bekohlungsanlage', 7], haltepunkt: ['Haltepunkt', 3], werk: ['Bahnwerkstatt', 3],
   estw: ['Elektronisches Stellwerk', 2], ubahn: ['U-Bahn- oder Stadtbahn-Station', 1], strecke: ['Stillgelegte Strecke', 2],
-  sonst: ['Bahn-Ort', 5],
+  info: ['Infotafel oder Infostelle', 4], sonst: ['Bahn-Ort', 5],
 };
 
 export function erkenne(t) {
@@ -60,8 +60,9 @@ export function erkenne(t) {
   if (r === 'coaling_facility') return 'bekohlung';
   if (r === 'traverser') return 'schiebebuehne';
   if (ist('crossing_box')) return 'schranke';
+  if (ist('signal_box') && t['railway:signal_box'] === 'electronic') return 'estw';
   if (alt('signal_box') || (r === 'signal_box' && stillgelegt)) return 'altstellwerk';
-  if (r === 'signal_box') return t['railway:signal_box'] === 'electronic' ? 'estw' : 'stellwerk';
+  if (r === 'signal_box') return 'stellwerk';
   if (r === 'workshop') return 'werk';
   if (r === 'station' || r === 'halt') {
     if (stillgelegt) return 'altbahnhof';
@@ -80,6 +81,7 @@ export function erkenne(t) {
   if (t.historic === 'railway') return 'sonst';
   if (fremd || /^(hotel|guest_house|apartment|hostel|chalet|motel|camp_site|caravan_site|picnic_site)$/.test(t.tourism || '')) return null;
   if (t.tourism === 'museum') return 'museum';
+  if (t.tourism === 'information') return 'info';
   if (/^(memorial|monument)$/.test(t.historic || '')) return 'denkmal';
   if (t.historic || t.tourism) return 'sonst';
   return null;
