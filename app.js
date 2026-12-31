@@ -1,4 +1,4 @@
-import { abfrage, orte, kandidaten, hilfspunkte, plane, reichweite, gpx, mapy, titel, abstand, eckdaten, eigentext, ERKLAERT } from './kern.js?v=202612311434';
+import { abfrage, orte, kandidaten, hilfspunkte, plane, reichweite, gpx, mapy, titel, abstand, eckdaten, eigentext, ERKLAERT } from './kern.js?v=202612311436';
 
 const $ = (id) => document.getElementById(id);
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://ovp.dresel.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
@@ -231,11 +231,12 @@ async function hol(url) {
   return r.json();
 }
 const nurText = (html) => new DOMParser().parseFromString(html || '', 'text/html').body.textContent.replace(/\s+/g, ' ').trim();
-async function foto(auswahl, nah) {
+async function foto(auswahl, nah, name) {
   const d = await hol(`https://commons.wikimedia.org/w/api.php?action=query&format=json&formatversion=2&origin=*&prop=imageinfo&iiprop=url|mime|extmetadata&iiextmetadatafilter=Artist|LicenseShortName&iiurlwidth=500&${auswahl}`);
   const s = (d.query?.pages || []).sort((a, b) => (a.index || 0) - (b.index || 0)).find((x) => x.imageinfo?.[0]?.thumburl && /jpeg|png|webp/.test(x.imageinfo[0].mime));
   if (!s) return null;
   const b = s.imageinfo[0], m = b.extmetadata || {};
+  if (name && s.title.toLowerCase().includes(name.toLowerCase())) nah = false; // Dateiname nennt den Ort
   return { url: b.thumburl, seite: b.descriptionurl, nah, von: [nurText(m.Artist?.value).slice(0, 60), nurText(m.LicenseShortName?.value)].filter(Boolean).join(', ') };
 }
 function info(o) {
@@ -256,13 +257,14 @@ async function ladeInfo(o) {
     aus.wiki = `https://${sprache}.wikipedia.org/wiki/${seite}`;
     try {
       const d = await hol(`https://${sprache}.wikipedia.org/api/rest_v1/page/summary/${seite}`);
-      if (d.type !== 'disambiguation') aus.text = d.extract || '';
+      // Weiterleitungen auf Sammelartikel sagen nichts über den Ort selbst
+      if (d.type !== 'disambiguation' && !/^(Die |Diese )?(Liste|Übersicht)\b/.test(d.extract || '')) aus.text = d.extract || '';
       const q = d.originalimage?.source || '';
       if (!datei && q.includes('/commons/')) datei = decodeURIComponent(q.split('?')[0].split('/').pop());
     } catch (e) { console.warn('Wikipedia:', e); }
   }
   try { if (datei) aus.bild = await foto(`titles=${encodeURIComponent('File:' + datei)}`, false); } catch (e) { console.warn('Foto:', e); }
-  try { aus.bild ||= await foto(`generator=geosearch&ggsnamespace=6&ggsradius=60&ggslimit=10&ggscoord=${o.lat}|${o.lon}`, true); } catch (e) { console.warn('Foto:', e); }
+  try { aus.bild ||= await foto(`generator=geosearch&ggsnamespace=6&ggsradius=60&ggslimit=10&ggscoord=${o.lat}|${o.lon}`, true, o.name); } catch (e) { console.warn('Foto:', e); }
   return aus;
 }
 const verweis = (text, url) => { const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = text; return a; };
