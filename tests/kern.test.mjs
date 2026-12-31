@@ -76,3 +76,27 @@ test('Spots: nur Brücken über dem Gleis, mit Gleiszahl und Verlauf', () => {
   const o = K.orte([...e, { type: 'way', id: 9, center: { lat: 48.4, lon: 9.985 }, tags: { man_made: 'bridge', name: 'Bahnsteg' } }]);
   assert.equal(o.length, 2); assert.equal(o[0].name, 'Bahnsteg');
 });
+
+const foto = (title, lat, lon, type = 'camera') => ({ title: `File:${title}`, coordinates: [{ lat, lon, primary: true, type }] });
+test('Commons: Fotostellen aus mehreren verschiedenen Zugfotos', () => {
+  const serie = Array.from({ length: 9 }, (_, i) => foto(`Ulm-Connecting Europe Express-0${i}ASD.jpg`, 48.402, 9.99));
+  assert.deepEqual(K.fotostellen({ query: { pages: serie } }), []);
+  const f = K.fotostellen({ query: { pages: [...serie, foto('07.06.26 Ulm Hbf 440409.jpg', 48.399059, 9.982965), foto('Diesel-Triebwagen BR 650 103.jpg', 48.399481, 9.982786),
+    foto('Intercity im Bahnhof.jpg', 48.3993, 9.9828), foto('Ulm Main Railway Station.jpg', 48.3993, 9.9828), foto('Absinth Ice Cube.jpg', 48.3993, 9.9828), foto('Spaghettieis.jpg', 48.3993, 9.9828)] } });
+  assert.equal(f.length, 1); assert.equal(f[0].anzahl, 3);
+  assert.deepEqual(K.fotostellen({}), []);
+});
+const wd = (i, l, typen, lat, lon, mehr = {}) => Object.fromEntries(Object.entries({ i: `http://www.wikidata.org/entity/${i}`, l, typen, c: `Point(${lon} ${lat})`, ...mehr }).map(([k, value]) => [k, { value }]));
+test('Wikidata: erkennt, ergänzt und erfindet keine Dubletten', () => {
+  const w = K.wikidataOrte({ results: { bindings: [
+    wd('Q472937', 'Ulm Hauptbahnhof', 'Bahnhof', 48.3994, 9.983, { schutz: 'x' }), wd('Q2', 'Bahnhofstraße', 'Straße', 48.39, 9.98), wd('Q3', 'Tram', 'Straßenbahnhaltestelle', 48.39, 9.98),
+    wd('Q4', 'Alte Eisenbahnbrücke', 'Eisenbahnbrücke', 48.39, 9.97, { bild: 'http://commons.wikimedia.org/wiki/Special:FilePath/Br%C3%BCcke%201.jpg', von: '1850-01-01T00:00:00Z' }),
+    wd('Q5', 'Bahnhof Alt', 'Bahnhof', 48.38, 9.97, { ende: '1980-01-01T00:00:00Z' })] } });
+  assert.deepEqual(w.map((x) => x.art), ['bahnhof', 'bruecke', 'altbahnhof']); assert.equal(w[1].datei, 'Brücke 1.jpg');
+  const basis = K.orte(ulm), alle = K.ergaenze(basis, w, [{ lat: 48.3993, lon: 9.9828, datei: 'a.jpg', anzahl: 3, serien: 3 }, { lat: 48.41, lon: 9.95, datei: 'b.jpg', anzahl: 4, serien: 4 }]);
+  assert.equal(alle.length, basis.length + 3);
+  const hbf = alle.find((x) => x.name === 'Ulm Hauptbahnhof'); assert.ok(hbf.schutz); assert.ok(hbf.fakten.some(([k]) => k === 'Zugfotos'));
+  assert.deepEqual(K.eckdaten(alle.find((x) => x.wikidata === 'Q4')), [['Seit', '1850'], ['Quelle', 'Wikidata']]);
+  assert.equal(alle.at(-1).art, 'spotfoto');
+  assert.deepEqual(K.ergaenze(basis).length, basis.length);
+});

@@ -1,4 +1,4 @@
-import { abfrage, orte, kandidaten, hilfspunkte, plane, reichweite, gpx, mapy, titel, abstand, eckdaten, eigentext, istSpot, ERKLAERT } from './kern.js?v=202612311456';
+import { abfrage, orte, kandidaten, hilfspunkte, plane, reichweite, gpx, mapy, titel, abstand, eckdaten, eigentext, istSpot, ERKLAERT, wikidataAbfrage, wikidataOrte, commonsSuche, fotostellen, ergaenze } from './kern.js?v=202612311501';
 
 const $ = (id) => document.getElementById(id);
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://ovp.dresel.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
@@ -133,6 +133,18 @@ async function bahnorte(p, laenge, signal) {
     if (d.remark && /error/i.test(d.remark)) throw new Error(d.remark);
     return d.elements;
   };
+  // Zusatzquellen laufen nebenher; fallen sie aus, plant die App nur mit OpenStreetMap
+  const r = reichweite(laenge), extra = async (name, url, lies) => {
+    try {
+      const a = await fetch(url, { signal: AbortSignal.timeout(9000) });
+      if (!a.ok) throw new Error(a.status);
+      return lies(await a.json());
+    } catch (e) { console.warn(name, e); return null; }
+  };
+  const zusatz = [
+    extra('Wikidata:', `https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(wikidataAbfrage(p, r))}`, wikidataOrte),
+    extra('Commons:', `https://commons.wikimedia.org/w/api.php?action=query&format=json&formatversion=2&origin=*&generator=search&gsrnamespace=6&gsrlimit=500&prop=coordinates&colimit=500&coprop=type&gsrsearch=${encodeURIComponent(commonsSuche(p, r))}`, fotostellen),
+  ];
   const warte = (ms) => new Promise((ok) => setTimeout(ok, ms));
   const anfragen = [];
   try {
@@ -145,8 +157,9 @@ async function bahnorte(p, laenge, signal) {
       const da = await Promise.race([a.then(() => true, () => false), Promise.any(anfragen).then(() => true, () => false), warte(5000)]);
       if (da) break;
     }
-    const liste = orte(await Promise.any(anfragen));
-    speicher.set(schluessel, liste);
+    const [elemente, wd, bilder] = await Promise.all([Promise.any(anfragen), zusatz[0], zusatz[1]]);
+    const liste = ergaenze(orte(elemente), wd || [], bilder || []);
+    if (wd && bilder) speicher.set(schluessel, liste); // sonst beim nächsten Mal noch einmal versuchen
     return liste;
   } finally { schluss.abort(); }
 }
@@ -263,6 +276,7 @@ async function ladeInfo(o) {
       if (!datei && q.includes('/commons/')) datei = decodeURIComponent(q.split('?')[0].split('/').pop());
     } catch (e) { console.warn('Wikipedia:', e); }
   }
+  datei ||= o.datei || '';
   try { if (datei) aus.bild = await foto(`titles=${encodeURIComponent('File:' + datei)}`, false); } catch (e) { console.warn('Foto:', e); }
   try { aus.bild ||= await foto(`generator=geosearch&ggsnamespace=6&ggsradius=60&ggslimit=10&ggscoord=${o.lat}|${o.lon}`, true, o.name); } catch (e) { console.warn('Foto:', e); }
   return aus;

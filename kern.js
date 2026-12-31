@@ -119,6 +119,7 @@ export const ARTEN = {
   museumsbahn: ['Museumsbahn', 7], altgleis: ['Historisches Gleis', 4], signal: ['Historisches Signal', 6], prellbock: ['Historischer Prellbock', 5],
   tunnel: ['Historischer Bahntunnel', 6], altbau: ['Historisches Bahngebäude', 6],
   spotbruecke: ['Trainspotting: Brücke über die Gleise', 6], spotuebergang: ['Trainspotting: Bahnübergang', 5], spotblick: ['Trainspotting: Aussichtspunkt', 6],
+  spotfoto: ['Trainspotting: Beliebte Fotostelle', 6],
   info: ['Infotafel oder Infostelle', 4], sonst: ['Bahn-Ort', 5],
 };
 
@@ -155,6 +156,7 @@ export const ERKLAERT = {
   spotbruecke: 'Von hier siehst du die Züge unter dir durchfahren. Geländer oder Schutzgitter können die Sicht einschränken.',
   spotuebergang: 'Hier kommen die Züge ganz nah vorbei. Bleib hinter Schranke oder Andreaskreuz und geh nie auf die Gleise.',
   spotblick: 'Ein Aussichtspunkt direkt an der Bahnstrecke. Ob die Züge frei zu sehen sind, ist nicht eingetragen.',
+  spotfoto: 'Hier sind mehrere Zugfotos entstanden, die auf Wikimedia Commons liegen. Manche können älter sein, und nicht jeder Standort ist noch zugänglich.',
   sonst: 'Dieser Ort hat mit der Bahn zu tun. Was genau dort steht, ist in OpenStreetMap nicht näher angegeben.',
 };
 
@@ -171,8 +173,9 @@ export function eckdaten(o) {
   dazu('Architekt', t.architect);
   dazu('Betreiber', t.operator);
   dazu('Öffnungszeiten', t.opening_hours);
-  if (t.heritage && t.heritage !== 'no') dazu('Denkmalschutz', 'ja');
+  if (o.schutz || (t.heritage && t.heritage !== 'no')) dazu('Denkmalschutz', 'ja');
   if (/^(private|no)$/.test(t.access || '')) dazu('Zugang', 'nicht öffentlich');
+  if (o.quelle) dazu('Quelle', o.quelle);
   return aus;
 }
 export const eigentext = (o) => { const t = o.tags || {}; return t['description:de'] || t.description || t['inscription:de'] || t.inscription || ''; };
@@ -258,6 +261,98 @@ export function orte(elemente) {
     const i = s.art === 'spotbruecke' ? aus.findIndex((x) => x.art === 'bruecke' && abstand(x, s) < 80) : -1;
     if (i >= 0) { const [b] = aus.splice(i, 1); Object.assign(s, { name: b.name || s.name, wiki: b.wiki, wikidata: b.wikidata, tags: b.tags, jahr: b.jahr }); }
     aus.push(s);
+  }
+  return aus;
+}
+
+// ---- Wikidata: Bahn-Orte im Umkreis, erkannt am deutschen Namen der Objektart oder des Orts
+export function wikidataAbfrage(p, radius) {
+  return `SELECT ?i ?l ?c (GROUP_CONCAT(DISTINCT ?tl;separator="|") AS ?typen) (SAMPLE(?b) AS ?bild) (SAMPLE(?s) AS ?schutz) (MIN(?v) AS ?von) (MIN(?e) AS ?ende) WHERE {
+SERVICE wikibase:around { ?i wdt:P625 ?c. bd:serviceParam wikibase:center "Point(${p.lon.toFixed(5)} ${p.lat.toFixed(5)})"^^geo:wktLiteral; wikibase:radius "${(radius / 1000).toFixed(2)}". }
+?i wdt:P31 ?t. ?t rdfs:label ?tl. FILTER(LANG(?tl)="de")
+OPTIONAL { ?i rdfs:label ?l. FILTER(LANG(?l)="de") }
+FILTER(REGEX(CONCAT(?tl," ",COALESCE(?l,"")),"bahn|stellwerk|lokschuppen|lokomotiv|drehscheibe|viadukt","i"))
+OPTIONAL { ?i wdt:P18 ?b } OPTIONAL { ?i wdt:P1435 ?s } OPTIONAL { ?i wdt:P1619|wdt:P571 ?v } OPTIONAL { ?i wdt:P576|wdt:P3999 ?e }
+} GROUP BY ?i ?l ?c LIMIT 200`;
+}
+function wikidataArt(typen, name, schutz, ende) {
+  if (/stra(ß|ss)enbahn|u-bahn|stadtbahn|busbahnhof|autobahn|seilbahn|schwebebahn|rennbahn|kegelbahn|eisbahn|flugbahn|bahnstrecke|eisenbahnlinie|unfall|unternehmen|verein|(^|\|)(straße|platz|innerortsstraße|stadtviertel|hotel|gaststätte)/i.test(typen)) return null;
+  if (/(straße|platz|allee|weg|hotel)$/i.test(name)) return null;
+  const beides = `${typen}|${name}`;
+  if (/drehscheibe/i.test(beides)) return /gleis|bahn|lok/i.test(beides) ? 'drehscheibe' : null;
+  if (/lokschuppen|ringlokschuppen|bahnbetriebswerk/i.test(beides)) return 'lokschuppen';
+  if (/stellwerk/i.test(beides)) return ende ? 'altstellwerk' : 'stellwerk';
+  if (/(eisen)?bahnmuseum/i.test(beides)) return 'museum';
+  if (/museums(eisen)?bahn/i.test(typen)) return 'museumsbahn';
+  if (/lokomotive|schienenfahrzeug|triebwagen/i.test(typen)) return 'lok';
+  if (/bahn.*brücke|viadukt/i.test(beides)) return 'bruecke';
+  if (/bahntunnel/i.test(beides)) return 'tunnel';
+  if (/empfangsgebäude|bahnwärterhaus|bahnhofsgebäude|güterschuppen/i.test(beides)) return 'altbau';
+  if (/bahnhof|haltepunkt|bahnstation/i.test(typen)) return ende || /ehemalig|aufgelassen|stillgelegt/i.test(typen) ? 'altbahnhof' : /haltepunkt/i.test(typen) ? 'haltepunkt' : 'bahnhof';
+  return schutz && /bahnhof|eisenbahn/i.test(name) ? 'altbau' : null;
+}
+export function wikidataOrte(antwort) {
+  const aus = [];
+  for (const z of antwort?.results?.bindings || []) {
+    const w = (k) => z[k]?.value || '', m = /Point\(([-\d.]+) ([-\d.]+)\)/i.exec(w('c')), name = w('l');
+    const art = m && name && wikidataArt(w('typen'), name, w('schutz'), w('ende'));
+    if (!art) continue;
+    let datei = '';
+    try { datei = decodeURIComponent(w('bild').split('/Special:FilePath/')[1] || ''); } catch {}
+    aus.push({ lat: +m[2], lon: +m[1], art, name, wikidata: w('i').split('/').pop(), datei, schutz: !!w('schutz'), jahr: /^(\d{4})-/.exec(w('von'))?.[1] || '' });
+  }
+  return aus;
+}
+
+// ---- Wikimedia Commons: Wo stehen mehrere Zugfotografen? Die Koordinate ist der Standort der Kamera.
+export const commonsSuche = (p, radius) => `nearcoord:${Math.round(radius)}m,${p.lat.toFixed(5)},${p.lon.toFixed(5)} (Baureihe OR Lokomotive OR locomotive OR Triebwagen OR Güterzug OR Eisenbahn OR Bahnhof OR railway OR Hbf)`;
+const ZUGWORT = /lokomotiv|locomotive|\b(diesel|dampf|e-|elektro|rangier)?lok\b|triebwagen|triebzug|\btrains?\b(?! station)|güterzug|dampfzug|intercity|express\b|baureihe/i;
+const KUERZEL = /\b(ICE|IC|EC|TGV|RJX?|BR ?\d{3})\b|\b\d{3}[ .-]\d{3}\b/;
+const istZugfoto = (t) => ZUGWORT.test(t) || KUERZEL.test(t) || (/\b(Hbf|Bf)\b|bahnhof/i.test(t) && /\b[1-9]\d{5,6}\b/.test(t));
+export function fotostellen(antwort) {
+  const fotos = [];
+  for (const s of antwort?.query?.pages || []) {
+    const k = s.coordinates?.find((x) => x.primary && x.type !== 'object') || null, titel = s.title.replace(/^File:/, '');
+    if (!k || !istZugfoto(titel) || /innen|interior|board|anzeige|fahrplan|karte|\bmap\b|\.(svg|pdf|webm|ogv|tiff?)$/i.test(titel)) continue;
+    // Bilderserien zählen nur einmal
+    fotos.push({ lat: k.lat, lon: k.lon, datei: titel, serie: `${k.lat.toFixed(4)},${k.lon.toFixed(4)} ${titel.replace(/[^\p{L}]+/gu, ' ').toLowerCase()}` });
+  }
+  const aus = [];
+  for (let offen = fotos; offen.length;) {
+    let beste = null;
+    for (const f of offen) {
+      const nah = offen.filter((x) => abstand(f, x) <= 80), n = new Set(nah.map((x) => x.serie)).size;
+      if (!beste || n > beste.n) beste = { f, nah, n };
+    }
+    if (beste.n < 3) break;
+    aus.push({ lat: beste.f.lat, lon: beste.f.lon, datei: beste.f.datei, anzahl: beste.nah.length, serien: beste.n });
+    offen = offen.filter((x) => !beste.nah.includes(x));
+  }
+  return aus;
+}
+
+const STATION = /^(bahnhof|haltepunkt|altbahnhof|altbau)$/;
+export function ergaenze(liste, ausWikidata = [], ausCommons = []) {
+  const aus = liste.map((o) => ({ ...o, fakten: [...(o.fakten || [])] }));
+  const neu = (o, quelle) => aus.push({ bez: ARTEN[o.art][0], name: '', wiki: '', wikidata: '', jahr: '', tags: {}, fakten: [], ...o, quelle });
+  for (const w of ausWikidata) {
+    const da = aus.find((x) => x.wikidata && x.wikidata === w.wikidata) || aus.find((x) => {
+      const d = abstand(x, w);
+      return (x.name && x.name === w.name && d < 400) || (x.art === w.art && d < 120) || (STATION.test(x.art) && STATION.test(w.art) && d < 250) || (x.art === 'spotbruecke' && w.art === 'bruecke' && d < 80);
+    });
+    if (da) {
+      if (w.schutz && !da.schutz) { da.schutz = true; da.punkte += 1; }
+      da.wikidata ||= w.wikidata; da.datei ||= w.datei; da.name ||= w.name; da.jahr ||= w.jahr;
+    } else neu({ ...w, punkte: ARTEN[w.art][1] + (w.schutz ? 2 : 0), id: `wikidata/${w.wikidata}`, fakten: w.jahr ? [['Seit', w.jahr]] : [] }, 'Wikidata');
+  }
+  for (const f of ausCommons) {
+    const fakt = ['Zugfotos', `${f.anzahl} von hier auf Wikimedia Commons`];
+    const da = aus.filter((x) => (istSpot(x) || /^(bahnhof|haltepunkt|bruecke)$/.test(x.art)) && !x.fakten.some(([k]) => k === fakt[0]))
+      .map((x) => [abstand(x, f), x]).filter(([d]) => d < 130).sort((a, b) => a[0] - b[0])[0]?.[1];
+    if (da) { da.fakten.push(fakt); da.punkte += Math.min(2, Math.log2(f.serien) / 2); da.datei ||= f.datei; }
+    // Dicht neben einem schon bekannten Halt wäre es derselbe Ort noch einmal
+    else if (!aus.some((x) => (istSpot(x) || STATION.test(x.art)) && abstand(x, f) < 130))
+      neu({ lat: f.lat, lon: f.lon, art: 'spotfoto', datei: f.datei, punkte: 5 + Math.min(3, Math.log2(f.serien) / 1.5), id: `commons/${f.lat},${f.lon}`, fakten: [fakt] }, 'Wikimedia Commons');
   }
   return aus;
 }
