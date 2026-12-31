@@ -1,7 +1,7 @@
-import { abfrage, orte, kandidaten, hilfspunkte, plane, reichweite, gpx, mapy, titel, abstand } from './kern.js?v=202612311425';
+import { abfrage, orte, kandidaten, hilfspunkte, plane, reichweite, gpx, mapy, titel, abstand } from './kern.js?v=202612311428';
 
 const $ = (id) => document.getElementById(id);
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://ovp.dresel.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 const OSRM = 'https://routing.openstreetmap.de/routed-foot';
 const merke = (k, v) => { try { localStorage.setItem('bahnbummel.' + k, JSON.stringify(v)); } catch {} };
 const hole = (k) => { try { return JSON.parse(localStorage.getItem('bahnbummel.' + k)); } catch { return null; } };
@@ -102,7 +102,7 @@ function markiereLaenge() {
   for (const b of document.querySelectorAll('[data-km]')) b.setAttribute('aria-pressed', String(+b.dataset.km === km));
 }
 
-// Bahn-Orte holen: erster Server sofort, zweiter nach 6 s oder bei Fehler; die erste Antwort zählt
+// Bahn-Orte holen: Server nacheinander im Abstand von 5 s oder sofort bei Fehler, zwei Durchgänge; die erste Antwort zählt
 async function bahnorte(p, laenge, signal) {
   const schluessel = [p.lat.toFixed(4), p.lon.toFixed(4), laenge].join();
   if (speicher.has(schluessel)) return speicher.get(schluessel);
@@ -115,10 +115,19 @@ async function bahnorte(p, laenge, signal) {
     if (d.remark && /error/i.test(d.remark)) throw new Error(d.remark);
     return d.elements;
   };
-  const erster = frage(OVERPASS[0]);
-  const zweiter = Promise.race([new Promise((ok) => setTimeout(ok, 6000)), erster.then(() => new Promise(() => {}), () => {})]).then(() => frage(OVERPASS[1]));
+  const warte = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const anfragen = [];
   try {
-    const liste = orte(await Promise.any([erster, zweiter]));
+    for (const [i, url] of [...OVERPASS, ...OVERPASS].entries()) {
+      if (i === OVERPASS.length) await Promise.race([warte(8000), Promise.any(anfragen).catch(() => warte(8000))]);
+      if (s.aborted) break;
+      const a = frage(url);
+      a.catch((e) => console.warn(url, e));
+      anfragen.push(a);
+      const da = await Promise.race([a.then(() => true, () => false), Promise.any(anfragen).then(() => true, () => false), warte(5000)]);
+      if (da) break;
+    }
+    const liste = orte(await Promise.any(anfragen));
     speicher.set(schluessel, liste);
     return liste;
   } finally { schluss.abort(); }

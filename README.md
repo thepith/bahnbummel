@@ -21,7 +21,7 @@ Alles aus OpenStreetMap: ausgestellte Loks, Museen, Drehscheiben, Lokschuppen, W
 
 ## Dienste
 
-Orte: Overpass API (overpass-api.de, Ersatz overpass.private.coffee). Wege: OSRM von FOSSGIS. Ortssuche: Nominatim, Ersatz Photon. Der Startpunkt geht an diese Dienste; auf dem Gerät bleibt nur der letzte Kartenausschnitt gespeichert. Daten und Karte: © OpenStreetMap-Mitwirkende (ODbL). Kartenbibliothek: Leaflet (BSD-2).
+Orte: Overpass API (overpass-api.de, Ersatz ovp.dresel.systems und overpass.private.coffee). Wege: OSRM von FOSSGIS. Ortssuche: Nominatim, Ersatz Photon. Der Startpunkt geht an diese Dienste; auf dem Gerät bleibt nur der letzte Kartenausschnitt gespeichert. Daten und Karte: © OpenStreetMap-Mitwirkende (ODbL). Kartenbibliothek: Leaflet (BSD-2).
 
 ## Tests
 
