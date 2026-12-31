@@ -32,8 +32,80 @@ way[man_made=bridge][name~"bahn|viadukt",i];
 way[railway][bridge]["bridge:name"];
 way[railway=abandoned][highway];
 way[railway~"^(disused|abandoned)$"][usage~"^(main|branch)$"];
-);out center tags 500;`;
+);out center tags 500;
+${spotAbfrage(p, Math.min(radius, 3500))}`;
 }
+// Trainspotting: Wege-Brücken über befahrene Strecken (mit Geometrie), Bahnübergänge, Aussichtspunkte an der Strecke
+function spotAbfrage(p, radius) {
+  const no = versetzt(p, radius * Math.SQRT2, 45), sw = versetzt(p, radius * Math.SQRT2, 225);
+  const box = [sw.lat, sw.lon, no.lat, no.lon].map((z) => z.toFixed(5)).join(',');
+  return `way[railway=rail][usage~"^(main|branch)$"][!service](${box})->.g;
+way(around.g:3)[highway][bridge][bridge!=no][highway!~"^(motorway|motorway_link|trunk|trunk_link|proposed|construction)$"][foot!=no][access!~"^(private|no)$"]->.b;
+.b out tags geom;
+way.g(around.b:3);out tags geom;
+node(w.g)[railway~"^(level_crossing|crossing)$"](${box});out;
+node(around.g:120)[tourism=viewpoint];out;`;
+}
+
+function schnitt(a, b, c, d) {
+  const k = Math.cos(a.lat * RAD), x = (p, q) => (q.lon - p.lon) * k, y = (p, q) => q.lat - p.lat;
+  const n = x(a, b) * y(c, d) - y(a, b) * x(c, d);
+  if (!n) return null;
+  const s = (x(a, c) * y(c, d) - y(a, c) * x(c, d)) / n, t = (x(a, c) * y(a, b) - y(a, c) * x(a, b)) / n;
+  return s >= 0 && s <= 1 && t >= 0 && t <= 1 ? { lat: a.lat + s * (b.lat - a.lat), lon: a.lon + s * (b.lon - a.lon) } : null;
+}
+function verlauf(a, b) {
+  const g = (Math.atan2((b.lon - a.lon) * Math.cos(a.lat * RAD), b.lat - a.lat) / RAD + 360) % 180;
+  return ['Nord–Süd', 'Nordost–Südwest', 'Ost–West', 'Südost–Nordwest'][Math.round(g / 45) % 4];
+}
+const ebeneVon = (t) => t.layer != null ? +t.layer || 0 : t.tunnel && t.tunnel !== 'no' ? -1 : t.bridge && t.bridge !== 'no' ? 1 : 0;
+export function spots(elemente) {
+  const wege = elemente.filter((e) => e.geometry && e.tags), roh = [];
+  const gleise = wege.filter((e) => e.tags.railway === 'rail' && (!e.tags.tunnel || e.tags.tunnel === 'no'));
+  for (const w of wege) {
+    const t = w.tags;
+    if (!t.highway || t.railway || t.bus === 'yes' || /^(use_sidepath)$/.test(t.foot || '')) continue;
+    const punkte = [], strecken = new Set(), tempi = [];
+    let richtung = '', anzahl = 0;
+    for (const g of gleise) {
+      if (ebeneVon(t) <= ebeneVon(g.tags)) continue; // Weg muss über dem Gleis liegen
+      let x = null;
+      for (let i = 1; i < w.geometry.length && !x; i++) for (let j = 1; j < g.geometry.length && !x; j++) {
+        const [a, b, c, d] = [w.geometry[i - 1], w.geometry[i], g.geometry[j - 1], g.geometry[j]];
+        if (a && b && c && d && (x = schnitt(a, b, c, d))) richtung ||= verlauf(c, d);
+      }
+      if (!x) continue;
+      punkte.push(x); anzahl += Math.max(1, parseInt(g.tags.tracks) || 1);
+      if (g.tags.name) strecken.add(g.tags.name);
+      for (const k of ['maxspeed', 'maxspeed:forward', 'maxspeed:backward']) if (/^\d+$/.test(g.tags[k] || '')) tempi.push(+g.tags[k]);
+    }
+    if (!punkte.length) continue;
+    const fuss = /^(footway|path|pedestrian|cycleway|steps|track|living_street)$/.test(t.highway);
+    const name = t['bridge:name'] || t.loc_name || (/steg|brücke/i.test(t.name || '') ? t.name : '');
+    const fakten = [['Gleise', anzahl === 1 ? '1 Streckengleis' : `${anzahl} Streckengleise`], ['Verlauf', richtung]];
+    if (strecken.size) fakten.push(['Strecke', [...strecken].join(', ')]);
+    if (tempi.length) fakten.push(['Tempo', `bis ${Math.max(...tempi)} km/h`]);
+    if (t.covered === 'yes') fakten.push(['Hinweis', 'überdacht, Sicht evtl. eingeschränkt']);
+    roh.push({ lat: punkte.reduce((n, p) => n + p.lat, 0) / punkte.length, lon: punkte.reduce((n, p) => n + p.lon, 0) / punkte.length,
+      art: 'spotbruecke', name, fakten, punkte: 5 + Math.min(anzahl, 4) * 0.7 + (fuss ? 1 : 0), id: `way/${w.id}` });
+  }
+  for (const e of elemente) {
+    const t = e.tags;
+    if (e.type !== 'node' || !t) continue;
+    const art = /^(level_)?crossing$/.test(t.railway || '') ? 'spotuebergang' : t.tourism === 'viewpoint' ? 'spotblick' : '';
+    if (!art) continue;
+    const schranke = t['crossing:barrier'], fakten = art === 'spotuebergang' && schranke ? [['Schranken', schranke === 'no' ? 'nein' : 'ja']] : [];
+    roh.push({ lat: e.lat, lon: e.lon, art, name: art === 'spotblick' ? t.name || '' : '', fakten, punkte: art === 'spotblick' ? 6 : 5, id: `node/${e.id}` });
+  }
+  roh.sort((a, b) => b.punkte - a.punkte);
+  const aus = [];
+  for (const o of roh) {
+    const nah = aus.find((x) => abstand(x, o) < 120);
+    if (nah) { if (nah.art === o.art) nah.name ||= o.name; } else aus.push({ ...o, bez: ARTEN[o.art][0], wiki: '', wikidata: '', jahr: '', tags: {} });
+  }
+  return aus;
+}
+export const istSpot = (o) => /^spot/.test(o.art || '');
 
 // Art → [Bezeichnung, Punkte]. Mehr Punkte = lohnt eher den Weg.
 export const ARTEN = {
@@ -46,6 +118,7 @@ export const ARTEN = {
   estw: ['Elektronisches Stellwerk', 2], ubahn: ['U-Bahn- oder Stadtbahn-Station', 1], strecke: ['Stillgelegte Strecke', 2],
   museumsbahn: ['Museumsbahn', 7], altgleis: ['Historisches Gleis', 4], signal: ['Historisches Signal', 6], prellbock: ['Historischer Prellbock', 5],
   tunnel: ['Historischer Bahntunnel', 6], altbau: ['Historisches Bahngebäude', 6],
+  spotbruecke: ['Trainspotting: Brücke über die Gleise', 6], spotuebergang: ['Trainspotting: Bahnübergang', 5], spotblick: ['Trainspotting: Aussichtspunkt', 6],
   info: ['Infotafel oder Infostelle', 4], sonst: ['Bahn-Ort', 5],
 };
 
@@ -79,13 +152,16 @@ export const ERKLAERT = {
   prellbock: 'Ein alter Prellbock. Er schließt ein Gleis ab und verhindert, dass Fahrzeuge darüber hinausrollen.',
   tunnel: 'Ein historischer Bahntunnel. Zu sehen ist meist nur das Portal.',
   altbau: 'Ein altes Gebäude, das zur Bahn gehörte.',
+  spotbruecke: 'Von hier siehst du die Züge unter dir durchfahren. Geländer oder Schutzgitter können die Sicht einschränken.',
+  spotuebergang: 'Hier kommen die Züge ganz nah vorbei. Bleib hinter Schranke oder Andreaskreuz und geh nie auf die Gleise.',
+  spotblick: 'Ein Aussichtspunkt direkt an der Bahnstrecke. Ob die Züge frei zu sehen sind, ist nicht eingetragen.',
   sonst: 'Dieser Ort hat mit der Bahn zu tun. Was genau dort steht, ist in OpenStreetMap nicht näher angegeben.',
 };
 
 const sauber = (t) => String(t || '').split(';').map((x) => x.trim()).filter(Boolean).join(', ');
 // Eckdaten aus den OpenStreetMap-Angaben: [[Bezeichnung, Wert]]
 export function eckdaten(o) {
-  const t = o.tags || {}, aus = [];
+  const t = o.tags || {}, aus = [...(o.fakten || [])];
   const dazu = (k, w) => { w = sauber(w); if (w && w.length <= 140) aus.push([k, w]); };
   const datum = (d) => { const m = /^(\d{4})(?:-(\d\d))?(?:-(\d\d))?$/.exec(d || ''); return m ? [m[3] && +m[3], m[2] && +m[2], m[1]].filter(Boolean).join('.') : d; };
   dazu('Seit', datum(t.start_date));
@@ -177,6 +253,12 @@ export function orte(elemente) {
     });
     if (doppelt) { doppelt.wiki ||= o.wiki; doppelt.wikidata ||= o.wikidata; doppelt.tags = { ...o.tags, ...doppelt.tags }; doppelt.jahr ||= o.jahr; } else aus.push(o);
   }
+  // Spots dazu; dieselbe Brücke nicht doppelt führen
+  for (const s of spots(elemente)) {
+    const i = s.art === 'spotbruecke' ? aus.findIndex((x) => x.art === 'bruecke' && abstand(x, s) < 80) : -1;
+    if (i >= 0) { const [b] = aus.splice(i, 1); Object.assign(s, { name: b.name || s.name, wiki: b.wiki, wikidata: b.wikidata, tags: b.tags, jahr: b.jahr }); }
+    aus.push(s);
+  }
   return aus;
 }
 
@@ -236,7 +318,9 @@ export function plane(punkte, m, laenge, { gesehen = new Set(), saat = 1, maxOrt
     const streu = lauf ? 0.8 : 0;
     while (offen.length && tour.length < maxOrte) {
       let wahl = null;
+      const voll = tour.filter((i) => istSpot(punkte[i])).length >= (laenge > 9000 ? 5 : 3); // Spots sollen die übrigen Orte nicht verdrängen
       for (const k of offen) {
+        if (voll && istSpot(punkte[k])) continue;
         const [mehr, platz] = besterPlatz(m, tour, k);
         if (l + mehr > grenze) continue;
         const g = wert(k) / (Math.max(mehr, 0) + laenge * 0.05) * (1 + streu * (w() * 2 - 1));

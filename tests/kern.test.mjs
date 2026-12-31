@@ -63,3 +63,16 @@ test('historic=railway bekommt eine genaue Art oder fällt weg', () => {
   assert.equal(e({ description: 'Alte Achse' }), 'sonst');
   assert.equal(K.erkenne({ railway: 'station', 'railway:preserved': 'yes' }), 'bahnhof');
 });
+
+test('Spots: nur Brücken über dem Gleis, mit Gleiszahl und Verlauf', () => {
+  const g = (id, lon, tags = {}) => ({ type: 'way', id, tags: { railway: 'rail', usage: 'main', ...tags }, geometry: [{ lat: 48.39, lon }, { lat: 48.41, lon }] });
+  const steg = (id, lat, tags = {}) => ({ type: 'way', id, tags: { highway: 'footway', bridge: 'yes', layer: '1', ...tags }, geometry: [{ lat, lon: 9.98 }, { lat, lon: 9.99 }] });
+  const e = [g(1, 9.985, { maxspeed: '120' }), g(2, 9.9851), steg(3, 48.4, { name: 'Teststeg', wikidata: 'Q1' }), steg(4, 48.4002),
+    steg(5, 48.405, { layer: '0' }), { type: 'node', id: 6, lat: 48.392, lon: 9.985, tags: { railway: 'level_crossing', 'crossing:barrier': 'full' } }];
+  const s = K.spots(e);
+  assert.deepEqual(s.map((x) => x.art), ['spotbruecke', 'spotuebergang']);
+  assert.equal(s[0].name, 'Teststeg'); assert.equal(s[0].wikidata, '');
+  assert.deepEqual(K.eckdaten(s[0]), [['Gleise', '2 Streckengleise'], ['Verlauf', 'Nord–Süd'], ['Tempo', 'bis 120 km/h']]);
+  const o = K.orte([...e, { type: 'way', id: 9, center: { lat: 48.4, lon: 9.985 }, tags: { man_made: 'bridge', name: 'Bahnsteg' } }]);
+  assert.equal(o.length, 2); assert.equal(o[0].name, 'Bahnsteg');
+});

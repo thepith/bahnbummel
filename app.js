@@ -1,4 +1,4 @@
-import { abfrage, orte, kandidaten, hilfspunkte, plane, reichweite, gpx, mapy, titel, abstand, eckdaten, eigentext, ERKLAERT } from './kern.js?v=202612311441';
+import { abfrage, orte, kandidaten, hilfspunkte, plane, reichweite, gpx, mapy, titel, abstand, eckdaten, eigentext, istSpot, ERKLAERT } from './kern.js?v=202612311456';
 
 const $ = (id) => document.getElementById(id);
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://ovp.dresel.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
@@ -198,7 +198,7 @@ function zeichne() {
   // Route wie eine Bahnlinie auf alten Karten: schwarz mit weißen Strichen
   const linie = L.polyline(ll, { color: '#18201c', weight: 8, interactive: false }).addTo(ebene);
   L.polyline(ll, { color: '#fff', weight: 4, dashArray: '12 12', lineCap: 'butt', interactive: false }).addTo(ebene);
-  marken = runde.halte.map((o, i) => L.marker([o.lat, o.lon], { icon: L.divIcon({ className: '', html: `<div class="nr">${i + 1}</div>`, iconSize: [30, 30] }), alt: `${i + 1}. ${titel(o)}`, zIndexOffset: 100 })
+  marken = runde.halte.map((o, i) => L.marker([o.lat, o.lon], { icon: L.divIcon({ className: '', html: `<div class="nr${istSpot(o) ? ' spot' : ''}">${i + 1}</div>`, iconSize: [30, 30] }), alt: `${i + 1}. ${titel(o)}`, zIndexOffset: 100 })
     .on('click', () => zeigeHalt(i)).addTo(ebene));
   const min = Math.round(runde.laenge / 4500 * 60 / 5) * 5;
   $('masse').textContent = `${(runde.laenge / 1000).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km, ca. ${min < 60 ? `${min} Min.` : `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')} Std.`}`;

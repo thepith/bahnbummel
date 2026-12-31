@@ -19,6 +19,10 @@ Das GPX enthält genau die gezeigte Strecke. Mapy bekommt nur die Zwischenpunkte
 
 Alles aus OpenStreetMap: ausgestellte Loks, Museen, Drehscheiben, Lokschuppen, Wasserkräne, ehemalige Bahnhöfe, Stellwerke, benannte Bahnbrücken, Denkmäler, Bahntrassenwege, stillgelegte Strecken und normale Bahnhöfe. Seltenes zählt mehr (`ARTEN` in `kern.js`). Orte mehr als 200 m neben dem nächsten Fußweg fallen raus. Nicht alles ist zugänglich, manches sieht man nur von außen.
 
+## Trainspotting
+
+Gelbe Halte sind Stellen zum Züge schauen. OpenStreetMap kennt dafür kein eigenes Merkmal, deshalb werden sie berechnet: Wege-Brücken über befahrene Strecken, Bahnübergänge und Aussichtspunkte höchstens 120 m neben der Strecke. Pro Runde sind es höchstens drei, ab 9,5 km fünf. Freie Sicht, Schutzgitter und Zugzahlen sind nicht eingetragen.
+
 ## Dienste
 
 Orte: Overpass API (overpass-api.de, Ersatz ovp.dresel.systems und overpass.private.coffee). Wege: OSRM von FOSSGIS. Texte und Fotos: Wikipedia, Wikidata und Wikimedia Commons (Urheber und Lizenz stehen am Bild). Ortssuche: Nominatim, Ersatz Photon. Der Startpunkt geht an diese Dienste; auf dem Gerät bleiben nur der letzte Kartenausschnitt und die letzte Länge gespeichert. Daten und Karte: © OpenStreetMap-Mitwirkende (ODbL). Kartenbibliothek: Leaflet (BSD-2).

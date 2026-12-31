@@ -58,6 +58,7 @@ input::placeholder { color:var(--leise); }
 a.haupt { display:grid; place-items:center; text-decoration:none; }
 #fehler { margin-top:10px; border-left:4px solid var(--rost); padding-left:10px; }
 .nr { display:grid; place-items:center; width:30px; height:30px; border-radius:50%; background:#fff; border:4px solid #18201c; color:#18201c; font:700 15px/1 var(--din); }
+.nr.spot { background:#ffd23f; }
 .nr.aktiv { background:var(--echse); transform:scale(1.25); }
 .startp { width:42px; height:42px; border-radius:50%; background:var(--rost); border:4px solid #fff; box-shadow:0 0 0 2px #18201c; }
 #hier,a.haupt { background:var(--echse); color:var(--dunkel); border-color:var(--echse); font-weight:700; }
